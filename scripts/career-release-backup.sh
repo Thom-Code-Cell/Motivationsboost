@@ -123,4 +123,3 @@ psql -XqAt -v ON_ERROR_STOP=1 -f "$audit" >"$work/rolled_back" 2>"$work/audit.lo
 cmp -s "$work/restored" "$work/rolled_back" || fail rollback_integrity
 [[ $(psql -XqAt -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.ai_free_start_credit_debits') IS NULL AND to_regclass('public.product_telemetry_daily') IS NULL AND to_regclass('public.career_radar_subscriptions') IS NULL" 2>"$work/audit.log") == t ]] || fail rollback_schema
 printf 'mode=%s\narchive_sha256=%s\npostgres_major=%s\nintegrity=pass\nmigration_rehearsal=pass\nrollback=pass\n' "$mode" "$checksum" "$major"
-

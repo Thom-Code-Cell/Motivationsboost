@@ -21,4 +21,3 @@ Der Rechner scripts/career-launch-economics.mjs verwendet die Produktpreise und 
 Websuche ist ein separater Folgeentscheid. Brave Search listet USD 0.005 je Request. Mit einer Budgetannahme von CHF 1.21 je USD und 25 % Reserve kostet ein einzelner Abruf kalkulatorisch CHF 0.007563. Ein Credit wäre für genau einen Abruf ohne Modell und ohne Wiederholung denkbar. Zugriff, zulässige Anzeige/Speicherung sowie eine verbindliche Ausgabenbegrenzung sind Voraussetzungen. Die Arbeitgeberfeeds bleiben verfügbar. [Payrexx Schweizer Preise](https://www.payrexx.com/pricing) · [Payrexx Auszahlungen](https://docs.payrexx.com/merchant/english/account/payouts) · [ESTV MWST](https://www.estv.admin.ch/de/mwst-steuersaetze-schweiz) · [Brave Search API](https://brave.com/search/api/)
 
 Google Play bleibt zurückgestellt. Die vorhandene Android-Komponente ist unverändert, die Webanwendung und PWA bleiben der Veröffentlichungspfad.
-

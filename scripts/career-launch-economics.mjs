@@ -45,4 +45,3 @@ const portfolio = cohorts.map(({name,weights}) => {
 console.log(JSON.stringify({ kind: 'forecast_only', payrexxObservedWeeklyTwint: 0.29, freeCostPerFullyUsedAccount: round(freeCost),
   paid: orders.map(({plan,net,costs,margin,freeRoom})=>({plan,net:round(net),costs:round(costs),margin:round(margin),freeRoom:round(freeRoom)})),
   portfolio }, null, 2));
-

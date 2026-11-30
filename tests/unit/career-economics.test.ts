@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { assessPlanEconomics, isCareerEconomicsApproved } from '@/lib/career-economics';
+import { expect, it, vi } from 'vitest';
+import { assessPlanEconomics, flexibleStarterApproved, isCareerEconomicsApproved } from '@/lib/career-economics';
 import { chfMicrosPerCredit, freeStartCredits, maximumCostPerCreditMicros, PLANS, type PlanId } from '@/lib/plans';
 
 const testCosts = {
@@ -36,4 +36,16 @@ it('fails closed on absent or expired evidence, unprofitable tariffs and excessi
   expect(approved({ ...base, approvedUntil: '2029-01-01T00:00:00Z' })).toBe(false);
   expect(approved({ ...base, freeAccounts: 100_000 })).toBe(false);
   expect(approved({ ...base, costs: { ...base.costs, yearly: { ...testCosts, paymentFeeMicros: 30_000_000 } } })).toBe(false);
+});
+
+it('withholds flexible starter actions in production until the economics profile passes', () => {
+  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('MOTIVATIONS_CAREER_ECONOMICS_APPROVAL', '');
+  try {
+    expect(flexibleStarterApproved()).toBe(false);
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    expect(flexibleStarterApproved()).toBe(true);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

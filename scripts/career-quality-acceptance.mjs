@@ -70,4 +70,3 @@ console.log(JSON.stringify({ attempted: outcomes.length, completed: outcomes.fil
   tokenCostEstimateChfMicros: outcomes.reduce((sum,row) => sum+(row.estimate??row.reservation),0),
   issues: outcomes.filter(row => row.status !== 'completed' || !row.text || row.overrun)
     .map(({ locale, action, model, status })=>({ locale, action, model, status })) }));
-
