@@ -79,7 +79,7 @@ describe('production merchant isolation', () => {
   });
 
   it('does not journal a signed transaction that has no owned live order', async () => {
-    mocks.query.mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({});
+    mocks.query.mockResolvedValueOnce({ rows: [] });
     const response = await POST(request());
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ignored: true });
@@ -87,7 +87,7 @@ describe('production merchant isolation', () => {
   });
 
   it('requests retry without journalling a matching order before gateway binding', async () => {
-    mocks.query.mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ status: 'pending' }] }).mockResolvedValueOnce({});
+    mocks.query.mockResolvedValueOnce({ rows: [{ status: 'pending' }] });
     expect((await POST(request())).status).toBe(503);
     expect(mocks.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO'))).toBe(false);
   });

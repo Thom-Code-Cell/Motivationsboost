@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { approvedWeeklyTermsVersion } from '@/lib/approved-weekly-terms';
+import { approvedCreditPackTermsVersion } from '@/lib/approved-commercial-terms';
 import { productOrigin } from '@/lib/public-product';
 
 const mocks = vi.hoisted(() => ({
@@ -37,6 +39,8 @@ beforeEach(() => {
     rows: [], rowCount: sql.includes('UPDATE payment_orders') ? 1 : 0,
   }));
   mocks.checkoutQuery.mockImplementation(async (sql: string) => {
+    if (sql.includes(' AS micros')) return { rows: [{ micros: '0' }], rowCount: 1 };
+    if (sql.includes(' AS credits, COALESCE(MAX')) return { rows: [{ credits: '0', committed: '0', halted: false }], rowCount: 1 };
     if (sql.includes(' AS ready')) return { rows: [{ ready: true }], rowCount: 1 };
     if (sql.includes(' AS month')) return { rows: [{ month: '2026-11-01' }], rowCount: 1 };
     if (sql.includes('SELECT committed_micros')) return { rows: [{ committed_micros: '0', halted: false }], rowCount: 1 };
@@ -116,15 +120,15 @@ describe('isolated Payrexx checkout', () => {
 it('limits protected production checkout to the verified acceptance account and the weekly product', async () => {
   const productionSettings = {
     VERCEL_ENV: 'production', PAYREXX_WEEKLY_LIVE_CHECKOUT: 'true', PAYREXX_WEEKLY_LIVE_PSP_ID: '44',
-    PAYREXX_WEEKLY_LIVE_TERMS_VERSION: 'weekly-1', PAYREXX_WEEKLY_LIVE_ACCEPTANCE_EMAIL: 'tester@example.test',
-    NEXT_PUBLIC_SITE_URL: productOrigin, PUBLIC_SITE_LAUNCHED: 'false', PAYREXX_API_KEY: 'production-fixture',
+    PAYREXX_WEEKLY_LIVE_TERMS_VERSION: approvedWeeklyTermsVersion, PAYREXX_WEEKLY_LIVE_ACCEPTANCE_EMAIL: 'tester@example.test',
+    NEXT_PUBLIC_SITE_URL: productOrigin, PUBLIC_SITE_LAUNCHED: 'false', PAYREXX_API_KEY: 'production-fixture', PAYREXX_SUBSCRIPTION_MAX_FEE_BPS: '200', PAYREXX_SUBSCRIPTION_MAX_FEE_CENTS: '30',
     PAYREXX_WEBHOOK_SIGNING_KEY: 'production-signing-fixture', EMAIL_TRANSPORT: 'gmail-api', GMAIL_API_CLIENT_ID: 'fixture-id',
     GMAIL_API_CLIENT_SECRET: 'fixture-secret', GMAIL_API_REFRESH_TOKEN: 'fixture-token', MOTIVATIONS_PAID_AI_ENABLED: 'true',
     MOTIVATIONS_AI_PRICE_APPROVED_UNTIL: new Date(Date.now() + 8 * 86400000).toISOString(),
     MOTIVATIONS_PRODUCT_AI_MONTHLY_LIMIT_MICROS: '2000000', OPENAI_API_KEY: 'fixture-only',
   };
   for (const [name, value] of Object.entries(productionSettings)) vi.stubEnv(name, value);
-  const liveRequest = (plan = 'weekly', terms = 'weekly-1') => new NextRequest(productOrigin + '/api/payrexx/checkout', {
+  const liveRequest = (plan = 'weekly', terms = approvedWeeklyTermsVersion) => new NextRequest(productOrigin + '/api/payrexx/checkout', {
     method: 'POST', headers: { origin: productOrigin, host: 'motivationsboost.th-analytica.com', 'content-type': 'application/json' },
     body: JSON.stringify({ plan, termsVersion: terms, acceptTerms: true, locale: 'fr' }),
   });
@@ -153,19 +157,19 @@ it('limits protected production checkout to the verified acceptance account and 
   expect(details).toMatchObject({ amount: 890, currency: 'CHF', psp: [44], pm: ['twint'], sku: 'motivationsboost-weekly', preAuthorization: false });
   expect(details).not.toHaveProperty('subscriptionState');
   expect(mocks.checkoutQuery.mock.calls.find(([sql]) => sql.includes('INSERT INTO payment_orders'))?.[1])
-    .toEqual([details.referenceId, 'verified-test-user', 'weekly', 890, 'CHF', 'weekly-1', 44, 'fr']);
+    .toEqual([details.referenceId, 'verified-test-user', 'weekly', 890, 'CHF', approvedWeeklyTermsVersion, 44, 'fr']);
 
   vi.stubEnv('PAYREXX_CREDITS_SMALL_ENABLED', 'true');
-  vi.stubEnv('PAYREXX_CREDIT_PACK_TERMS_VERSION', 'pack-1');
-  expect((await POST(liveRequest('credits_small', 'pack-1'))).status).toBe(400);
+  vi.stubEnv('PAYREXX_CREDIT_PACK_TERMS_VERSION', approvedCreditPackTermsVersion);
+  expect((await POST(liveRequest('credits_small', approvedCreditPackTermsVersion))).status).toBe(400);
 
   vi.stubEnv('PUBLIC_SITE_LAUNCHED', 'true');
   vi.stubEnv('PAYREXX_PAYMENTS_ENABLED', 'true');
   vi.stubEnv('PAYREXX_BILLING_VALIDATED', 'true');
-  expect((await POST(liveRequest('credits_large', 'pack-1'))).status).toBe(400);
-  expect((await POST(liveRequest('credits_small', 'weekly-1'))).status).toBe(400);
+  expect((await POST(liveRequest('credits_large', approvedCreditPackTermsVersion))).status).toBe(400);
+  expect((await POST(liveRequest('credits_small', approvedWeeklyTermsVersion))).status).toBe(400);
   external.mockResolvedValueOnce(Response.json({ data: [{ link: 'https://shared-live.payrexx.com/pay/synthetic-pack', id: 125 }] }));
-  expect((await POST(liveRequest('credits_small', 'pack-1'))).status).toBe(200);
+  expect((await POST(liveRequest('credits_small', approvedCreditPackTermsVersion))).status).toBe(200);
   const pack = JSON.parse(external.mock.calls[1][1].body);
   expect(pack).toMatchObject({ amount: 990, currency: 'CHF', psp: [44], sku: 'motivationsboost-credits-small' });
   expect(pack).not.toHaveProperty('subscriptionState');

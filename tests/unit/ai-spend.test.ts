@@ -7,6 +7,7 @@ import { commercialTextModel, maximumLetterCostChfMicros, providerUsageCost, tex
 const mocks = vi.hoisted(() => ({ pool: undefined as Pool | undefined }));
 vi.mock('@/lib/server/postgres', () => ({ databasePool: () => mocks.pool }));
 import { AiSpendBlocked, DuplicateAiRequest, reserveAiSpend, settleAiSpend } from '@/lib/server/ai-spend-store';
+import { monthlyAiBudget } from '@/lib/server/ai-budget-limit';
 import { callOpenAI } from '@/lib/server/openai-client';
 import { creditBalance, InsufficientCredits } from '@/lib/server/ai-credits';
 
@@ -55,9 +56,9 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
     coordinator = new Pool({ connectionString: connection });
     await coordinator.query(`CREATE SCHEMA ${schema}`);
     mocks.pool = new Pool({ connectionString: connection, options: `-c search_path=${schema}` });
-    await mocks.pool.query('CREATE TABLE "user" (id text PRIMARY KEY)');
+    await mocks.pool.query('CREATE TABLE "user" (id text PRIMARY KEY, \"emailVerified\" boolean NOT NULL DEFAULT false)');
     await mocks.pool.query("INSERT INTO \"user\" (id) VALUES ('synthetic-1'), ('synthetic-2')");
-    for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql']) {
+    for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql', '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql', '017_free_start_credits.sql']) {
       await mocks.pool.query(readFileSync(`migrations/${file}`, 'utf8'));
     }
   });
@@ -112,6 +113,65 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
       expect(await creditBalance('synthetic-1', false)).toBe(0);
       await expect(reserveAiSpend('synthetic-1', randomUUID(), 30_001, { credits: 3, sandbox: false })).rejects.toBeInstanceOf(AiSpendBlocked);
       await Promise.all(receipts.slice(1).map(receipt => settleAiSpend(receipt, 0)));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('awards a verified FREE account once under concurrent requests and restores failed actions once', async () => {
+    const db = mocks.pool!;
+    await db.query(`UPDATE "user" SET "emailVerified" = true WHERE id = 'synthetic-2'`);
+    vi.stubEnv('MOTIVATIONS_PRODUCT_AI_MONTHLY_LIMIT_MICROS', '1000000');
+    vi.stubEnv('PUBLIC_SITE_LAUNCHED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://motivationsboost.th-analytica.com');
+    const charge = { credits: 3, sandbox: false, action: 'evidence' } as const;
+    try {
+      expect(await creditBalance('synthetic-1', false)).toBe(0);
+      expect(await creditBalance('synthetic-2', false)).toBe(3);
+      const requests = await Promise.allSettled(Array.from({ length: 6 }, () =>
+        reserveAiSpend('synthetic-2', randomUUID(), 9000, charge)));
+      const receipts = requests.flatMap(request => request.status === 'fulfilled' ? [request.value] : []);
+      expect(receipts).toHaveLength(1);
+      expect(await creditBalance('synthetic-2', false)).toBe(0);
+      await Promise.all([settleAiSpend(receipts[0], undefined, true), settleAiSpend(receipts[0], 400, true)]);
+      expect(await creditBalance('synthetic-2', false)).toBe(3);
+      const requestId = randomUUID();
+      const success = await reserveAiSpend('synthetic-2', requestId, 9000, charge);
+      await settleAiSpend(success, 450, false);
+      await expect(reserveAiSpend('synthetic-2', requestId, 9000, charge)).rejects.toBeInstanceOf(DuplicateAiRequest);
+      expect(await creditBalance('synthetic-2', false)).toBe(0);
+      expect((await db.query('SELECT action, starter_credit, actual_micros FROM ai_spend_reservations WHERE id = $1', [success])).rows[0])
+        .toEqual({ action: 'evidence', starter_credit: true, actual_micros: 450 });
+    } finally {
+      // Keep scenarios independent, including the report expectations below.
+      await db.query('DELETE FROM ai_free_start_credit_redemptions WHERE user_id = $1', ['synthetic-2']);
+      await db.query("DELETE FROM ai_spend_reservations WHERE action = 'evidence' AND user_id = 'synthetic-2'");
+      await db.query('UPDATE ai_product_spend SET committed_micros = 0');
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('scales only from verified net postings for the chosen month within the expressly approved ceiling', async () => {
+    const db = mocks.pool!;
+    const month = '2098-10-01';
+    const next = '2098-11-01';
+    vi.stubEnv('MOTIVATIONS_PRODUCT_AI_MONTHLY_LIMIT_MICROS', '10000000');
+    vi.stubEnv('MOTIVATIONS_AI_APPROVED_REVENUE_BPS', '1000');
+    vi.stubEnv('MOTIVATIONS_AI_APPROVED_CEILING_MICROS', '100000000');
+    try {
+      expect((await monthlyAiBudget(db, month)).limitMicros).toBe(10_000_000);
+      vi.stubEnv('MOTIVATIONS_AI_SCALING_APPROVED', 'true');
+      expect((await monthlyAiBudget(db, month)).limitMicros).toBe(10_000_000);
+      await db.query(`INSERT INTO product_economic_postings
+        (source_key,month,plan,category,amount_micros,verified_for_ai_budget) VALUES
+        ('synthetic-gross',$1,'weekly','net_sales',1000000000,true),
+        ('synthetic-fee',$1,'weekly','payment_fee',25000000,true),
+        ('unverified-gross',$2,'weekly','net_sales',1000000000,false),
+        ('late-refund',$2,'weekly','refund',40000000,true)`, [month, next]);
+      expect(await monthlyAiBudget(db, month)).toMatchObject({ netMicros: '975000000', limitMicros: 100_000_000 });
+      expect(await monthlyAiBudget(db, next)).toMatchObject({ netMicros: '-40000000', limitMicros: 10_000_000 });
+      await db.query("UPDATE product_economic_postings SET amount_micros = 300000000 WHERE source_key = 'synthetic-fee'");
+      expect((await monthlyAiBudget(db, month)).limitMicros).toBe(80_000_000);
     } finally {
       vi.unstubAllEnvs();
     }

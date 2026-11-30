@@ -27,12 +27,12 @@ describe('authenticated letter generation', () => {
     const response = await POST(request(body));
     expect(response.status).toBe(200);
     expect(mocks.reserve).not.toHaveBeenCalled();
-    expect(mocks.spend).toHaveBeenCalledWith('alice', requestId, expect.any(Number), { credits: 3, sandbox: false });
+    expect(mocks.spend).toHaveBeenCalledWith('alice', requestId, expect.any(Number), { credits: 3, sandbox: false, action: 'evidence' });
     expect(mocks.spend.mock.invocationCallOrder[0]).toBeLessThan(mocks.openai.mock.invocationCallOrder[0]);
     expect(mocks.openai.mock.calls[0][1].input).not.toContain(body.cv);
     expect(mocks.openai.mock.calls[0][1].input).not.toContain(body.contribution);
     expect(mocks.openai.mock.calls[0][1]).toMatchObject({ model: 'gpt-6-luna', reasoning: { effort: 'none' } });
-    expect(mocks.settle).toHaveBeenCalledWith('receipt', 726);
+    expect(mocks.settle).toHaveBeenCalledWith('receipt', 726, false);
     expect(await response.json()).toMatchObject({ letter: expect.stringContaining(body.example), mode: 'evidence-selection' });
   });
   it('returns a clearly labelled guided draft without consuming AI quota when the key is missing', async () => {
@@ -78,8 +78,7 @@ describe('authenticated letter generation', () => {
   ])('releases cost only for a definite rejection ($status, $code)', async ({ status, code, settle }) => {
     mocks.openai.mockRejectedValue(new OpenAIRequestError('synthetic failure', status, code));
     expect((await POST(request(body))).status).toBe(502);
-    if (settle) expect(mocks.settle).toHaveBeenCalledWith('receipt', 0);
-    else expect(mocks.settle).not.toHaveBeenCalled();
+    expect(mocks.settle).toHaveBeenCalledWith('receipt', settle ? 0 : undefined, true);
   });
 
   it('rejects forged fields and unauthenticated callers', async () => {

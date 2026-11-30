@@ -12,11 +12,15 @@ const genericExpressions = [
   /hiermit bewerbe ich mich/iu,
   /mit gro(?:ß|ss)em interesse habe ich/iu,
   /mit meiner ausgepr(?:ä|ae)gten leidenschaft/iu,
-  /ich bin (?:ein|eine) teamf(?:ä|ae)hig/iu,
+  /ich bin (?:(?:ein|eine) )?teamf(?:ä|ae)hig/iu,
   /dynamisches unternehmen/iu,
   /spannende herausforderung/iu,
   /stets zu meiner vollsten zufriedenheit/iu,
 ];
+
+export function genericLetterMatches(text: string) {
+  return genericExpressions.flatMap(expression => text.match(expression)?.[0] ?? []);
+}
 
 export function checkLetterQuality(text: string): QualityFinding[] {
   const normalized = text.trim();
@@ -25,7 +29,7 @@ export function checkLetterQuality(text: string): QualityFinding[] {
   }
   const findings: QualityFinding[] = [];
   const words = normalized.split(/\s+/u).filter(Boolean).length;
-  if (genericExpressions.some(expression => expression.test(normalized))) {
+  if (genericLetterMatches(normalized).length) {
     findings.push({
       code: 'GENERIC',
       title: 'Austauschbare Formulierung gefunden',

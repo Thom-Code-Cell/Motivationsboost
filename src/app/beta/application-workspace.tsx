@@ -8,6 +8,7 @@ import { legalCopy } from '@/lib/legal-translations';
 import { productDraftCopy } from '@/lib/product-draft-copy';
 import { productLanguageHeader } from '@/lib/product-locale';
 import { LocalDocuments } from './local-documents';
+import { CareerWorkspace } from './career-workspace';
 import { JobPostingImport } from './job-posting-import';
 import { WorkspaceBackup } from './workspace-backup';
 import { WeeklyTestCheckout } from './weekly-test-checkout';
@@ -16,31 +17,35 @@ import { applicationPrivacyNotices, appendApplicationPrivacyNotice, type Privacy
 import { readLocalRecord, updateLocalRecord } from '@/lib/local-workspace';
 import { guidedLetter, letterDraftInput, prepareExternalDraftInput } from '@/lib/letter-draft';
 import { evidenceItem, evidenceKinds, type EvidenceItem } from '@/lib/letter-evidence';
+import { letterStyleHints, letterReviewCopy } from '@/lib/letter-style-review';
 import { letterCredits } from '@/lib/plans';
 
 const auth = createAuthClient();
 const fields = ['cv', 'job', 'motivation', 'example', 'contribution'] as const;
 type Field = typeof fields[number];
 type BetaUser = { id: string; name?: string | null; email?: string | null };
-type CreditQuote = { available: boolean; cost: number; balance: number | null };
+type CreditQuote = { available: boolean; cost: number; balance: number | null; paidBalance?: number; starterBalance?: number; paidPass?: boolean };
 const creditCopy = {
   de: { cost: 'KI-Belegauswahl für', balance: 'Verfügbare Credits', unavailable: 'KI-Belegauswahl derzeit nicht verfügbar.', low: 'Dein Guthaben reicht für diese KI-Aktion nicht aus.', consent: 'Ich erlaube die Übermittlung meiner aufbereiteten Eingaben an OpenAI. Entferne zuvor unnötige personenbezogene Angaben.', action: 'KI-Belegauswahl starten', noTopUp: 'Deine lokalen Unterlagen bleiben zugänglich. Es werden keine Credits automatisch nachgekauft.' },
   en: { cost: 'AI evidence selection for', balance: 'Available credits', unavailable: 'AI evidence selection is currently unavailable.', low: 'Your balance is too low for this AI action.', consent: 'I allow my prepared inputs to be sent to OpenAI. Remove personal details that are unnecessary for the draft.', action: 'Start AI evidence selection', noTopUp: 'Your local documents remain accessible. Credits are never purchased automatically.' },
   fr: { cost: 'Sélection des éléments probants par IA pour', balance: 'Crédits disponibles', unavailable: 'La sélection par IA est indisponible pour le moment.', low: 'Votre solde est insuffisant pour cette action IA.', consent: 'J’autorise l’envoi de mes données préparées à OpenAI. Retirez les données personnelles inutiles au brouillon.', action: 'Lancer la sélection par IA', noTopUp: 'Vos documents locaux restent accessibles. Aucun crédit supplémentaire n’est acheté automatiquement.' },
   it: { cost: 'Selezione delle evidenze tramite IA per', balance: 'Crediti disponibili', unavailable: 'La selezione tramite IA non è al momento disponibile.', low: 'Il saldo è insufficiente per questa azione IA.', consent: 'Autorizzo l’invio a OpenAI dei dati preparati. Rimuovi i dati personali non necessari alla bozza.', action: 'Avvia la selezione tramite IA', noTopUp: 'I documenti locali rimangono accessibili. Non vengono acquistati crediti automaticamente.' },
 } as const;
-const emptyDraft: Record<Field, string> = { cv: '', job: '', motivation: '', example: '', contribution: '' };
+const details = ['action', 'result'] as const;
+const emptyDraft: Record<Field | typeof details[number], string> = {
+  cv: '', job: '', motivation: '', example: '', contribution: '', action: '', result: '',
+};
 
 function restoredDraft(stored: unknown) {
   if (!stored || typeof stored !== 'object') return { values: emptyDraft, letter: '', evidence: [] as EvidenceItem[] };
-  const result = stored as { values?: Partial<Record<Field, unknown>>; letter?: unknown; evidence?: unknown };
+  const result = stored as { values?: Partial<Record<keyof typeof emptyDraft, unknown>>; letter?: unknown; evidence?: unknown };
   const values = { ...emptyDraft };
   const evidence = Array.isArray(result.evidence) ? result.evidence.slice(0, 12).flatMap((item: unknown) => {
     if (!item || typeof item !== 'object' || !('kind' in item) || !('text' in item) || typeof item.text !== 'string') return [];
     const kind = evidenceItem.shape.kind.safeParse(item.kind);
     return kind.success ? [{ kind: kind.data, text: item.text.slice(0, 1200) }] : [];
   }) : [];
-  for (const field of fields) {
+  for (const field of [...fields, ...details]) {
     const value = result.values?.[field];
     if (typeof value === 'string') values[field] = value.slice(0, 12000);
   }
@@ -207,6 +212,9 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
   const [quote, setQuote] = useState<CreditQuote | null>(null);
   const [quoteVersion, setQuoteVersion] = useState(0);
   const creditText = creditCopy[language];
+  const review = letterReviewCopy[language];
+  const styleHints = letterStyleHints(letter, language);
+  if (letter && (!values.action.trim() || !values.result.trim())) styleHints.push(review.missingDetails);
   const creditReady = Boolean(quote?.available && quote.cost === letterCredits && (quote.balance ?? 0) >= letterCredits);
   const [includePrivacyNotice, setIncludePrivacyNotice] = useState(false);
   const [noticeOverride, setNoticeLanguage] = useState<PrivacyNoticeLanguage>();
@@ -305,7 +313,7 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
         body: JSON.stringify({ ...requestInput, allowExternalProcessing, ...(internal ? {} : { confirmedCreditCost: letterCredits }) }),
       });
       const data = await res.json() as { error?: string; code?: string; letter?: string; mode?: string; quota?: { used: number; limit: number } };
-      if (!res.ok || !data.letter) throw new Error(data.code === 'insufficient_credits' ? creditText.low : (language === 'de' ? data.error : undefined) || copy.generateFailed);
+      if (!res.ok || !data.letter) throw new Error(data.code === 'insufficient_credits' ? creditText.low : data.code === 'budget_unavailable' ? review.budget : (language === 'de' ? data.error : undefined) || copy.generateFailed);
       setLetter(data.letter);
       if (data.mode === 'guided-template') setMessage(copy.templateDone);
       else if (data.mode === 'evidence-template') setMessage(copy.evidenceFallback);
@@ -369,16 +377,31 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       setValues(current => ({ ...current, cv: next }));
       setMessage(copy.textCopied);
     }} />
+    {!internal && draftReady && <CareerWorkspace key={user.id} userId={user.id} language={language}
+      values={{ ...values, evidence: evidence.filter(item => item.text.trim()) }} paidPass={quote?.paidPass === true} balance={quote?.paidBalance ?? 0}
+      onJob={job => {
+        setValues(current => ({ ...current, job }));
+        document.getElementById('application-job')?.focus();
+      }} onSpend={() => setQuoteVersion(version => version + 1)} />}
     <form onSubmit={generate} className="space-y-4">
       <p className="text-sm">{copy.saveNotice}</p>
       {draftError && <p role="alert">{copy[draftError]}</p>}
       {fields.map(id => <div key={id} className="space-y-3">
         {id === 'job' && !internal && <JobPostingImport hasText={Boolean(values.job.trim())} onImport={job => setValues(current => ({ ...current, job }))} />}
-        <label className="block space-y-1"><span className="font-medium">{copy[id]}</span><textarea required maxLength={id === 'cv' || id === 'job' ? 12000 : id === 'example' ? 2000 : 1500} rows={id === 'cv' || id === 'job' ? 6 : 3} value={values[id]} onChange={event => setValues({ ...values, [id]: event.target.value })} className="w-full rounded-lg border border-slate-300 p-3 text-slate-900" /></label>
+        <label className="block space-y-1"><span className="font-medium">{copy[id]}</span>
+          {id === 'motivation' && <span className="block text-sm text-slate-600">{review.connection}</span>}
+          {id === 'example' && <span className="block text-sm text-slate-600">{review.situation}</span>}<textarea id={id === 'job' ? 'application-job' : undefined} required maxLength={id === 'cv' || id === 'job' ? 12000 : id === 'example' ? 2000 : 1500} rows={id === 'cv' || id === 'job' ? 6 : 3} value={values[id]} onChange={event => setValues({ ...values, [id]: event.target.value })} className="w-full rounded-lg border border-slate-300 p-3 text-slate-900" /></label>
+        {id === 'example' && details.map(detail => <label key={detail} className="block space-y-1">
+          <span className="font-medium">{review[detail]}</span>
+          <textarea rows={2} maxLength={700} value={values[detail]}
+            onChange={event => setValues(current => ({ ...current, [detail]: event.target.value }))}
+            className="w-full rounded-lg border border-slate-300 p-3 text-slate-900" />
+        </label>)}
       </div>)}
       <LetterEvidenceFields evidence={evidence} onChange={setEvidence} />
       {!internal && <div className="space-y-2 rounded border p-3 text-sm">
         <p><strong>{creditText.cost} {letterCredits} Credits.</strong> {creditText.balance} {quote?.balance ?? '–'}.</p>
+        {(quote?.starterBalance ?? 0) > 0 && <p>{review.starter.replace('{n}', String(quote?.starterBalance))}</p>}
         <p>{creditText.noTopUp}</p>
         {!creditReady && <p>{quote?.available ? creditText.low : creditText.unavailable}</p>}
         <label className="flex items-start gap-3">
@@ -410,6 +433,10 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       <p className="text-xs text-slate-600">{copy.privacyLimits}</p>
     </section>
     {letter && <section className="space-y-3 rounded-xl border p-5"><h2 className="text-xl font-semibold">{copy.draft}</h2><p className="text-sm text-slate-600">{copy.editIntro}</p><textarea aria-label={copy.edit} rows={18} className="w-full rounded-lg border border-slate-300 p-3 text-slate-900" value={letter} onChange={event => setLetter(event.target.value)} />{includePrivacyNotice && <div className="space-y-1"><p className="text-sm font-medium">{copy.previewNotice}</p><p lang={noticeLanguage} className="whitespace-pre-wrap text-sm">{applicationPrivacyNotices[noticeLanguage]}</p></div>}
+      {styleHints.length > 0 && <aside className="rounded-lg border border-amber-300 p-3 text-sm">
+        <h3 className="font-medium">{review.heading}</h3>
+        <ul className="list-disc space-y-1 pl-5">{styleHints.map((hint, index) => <li key={index}>{hint}</li>)}</ul>
+      </aside>}
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={exporting} onClick={() => void downloadLetter('txt')} className="rounded-lg border px-4 py-2">{copy.downloadText}</button>
         <button type="button" disabled={exporting} onClick={() => void downloadLetter('pdf')} className="rounded-lg border px-4 py-2">{copy.downloadPdf}</button>

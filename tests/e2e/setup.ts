@@ -31,6 +31,8 @@ export default async function setup() {
       '013_transactional_email_attempts.sql',
       '014_payrexx_weekly_production.sql',
       '015_payrexx_credit_packs.sql',
+      '016_payrexx_subscription_ledger.sql',
+      '017_free_start_credits.sql',
     ]) {
       const migration = await readFile(`migrations/${file}`, 'utf8');
       await database.query(migration);

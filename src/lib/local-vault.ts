@@ -38,6 +38,7 @@ const backupSchema = z.object({
     values: z.object({
       cv: z.string().max(12000), job: z.string().max(12000), motivation: z.string().max(1500),
       example: z.string().max(2000), contribution: z.string().max(1500),
+      action: z.string().max(700).optional(), result: z.string().max(700).optional(),
     }).strict(),
     letter: z.string().max(30000),
     evidence: z.array(storedEvidenceItem).max(12).optional(),

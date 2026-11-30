@@ -30,7 +30,7 @@ WITH months AS (
     sum(p.units) FILTER (WHERE p.category = 'new_paying_customers') AS new_paying_customers,
     count(p.source_key) AS postings
   FROM months m CROSS JOIN offers o
-  LEFT JOIN product_economic_postings p ON p.month = m.month AND p.plan = o.plan
+  LEFT JOIN product_economic_postings p ON p.month = m.month AND p.plan = o.plan AND NOT starts_with(p.source_key, 'payrexx-ai-payout:')
   GROUP BY m.month, o.plan
 ), by_plan AS (
   SELECT t.*, coalesce(c.paid, 0) AS ai, coalesce(c.unresolved, 0) AS ai_unresolved

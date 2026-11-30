@@ -35,12 +35,12 @@ const factualKinds: ReadonlySet<EvidenceItem['kind']> = new Set([
   'qualification', 'experience', 'confirmedSkill', 'transferableSkill',
 ]);
 
-export function letterEvidence({ cv, example, contribution, evidence = [] }: {
-  cv: string; example: string; contribution: string; evidence?: EvidenceItem[];
+export function letterEvidence({ cv, example, action, result, contribution, evidence = [] }: {
+  cv: string; example: string; action?: string; result?: string; contribution: string; evidence?: EvidenceItem[];
 }): Evidence[] {
   const bank: EvidenceItem[] = [
     { kind: 'unverified', text: cv },
-    { kind: 'experience', text: example },
+    { kind: 'experience', text: [example, action, result].filter(Boolean).join('\n') },
     { kind: 'futureWork', text: contribution },
     ...evidence,
   ];

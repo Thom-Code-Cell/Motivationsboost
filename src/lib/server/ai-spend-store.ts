@@ -1,21 +1,25 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { databasePool } from './postgres';
-import { reserveCredits, restoreCredits } from './ai-credits';
+import { commercialAiBudgetLimit, monthlyAiBudget } from './ai-budget-limit';
+import { hasCurrentCreditCapacity } from './payrexx-credit-funding';
+import { hasActivePaidPass, PaidPassRequired, reserveCredits, restoreCredits } from './ai-credits';
 import { chfMicrosPerCredit } from '@/lib/plans';
 
 export class AiSpendBlocked extends Error {}
 export class DuplicateAiRequest extends Error {}
 
-const approvedMonthlyProductionLimitMicros = 10_000_000;
+type CreditCharge = {
+  credits: number;
+  sandbox: boolean;
+  startCreditEligible?: boolean;
+  requiresPaidPass?: boolean;
+  action?: 'evidence' | 'chat' | 'dossier';
+};
 
-export function commercialAiBudgetLimit() {
-  const raw = process.env.MOTIVATIONS_PRODUCT_AI_MONTHLY_LIMIT_MICROS;
-  const limit = raw && /^\d+$/.test(raw) ? Number(raw) : 0;
-  return Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, approvedMonthlyProductionLimitMicros) : 0;
-}
+export { commercialAiBudgetLimit } from "./ai-budget-limit";
 
-export async function reserveAiSpend(userId: string, requestId: string, amount: number, charge?: { credits: number; sandbox: boolean }) {
+export async function reserveAiSpend(userId: string, requestId: string, amount: number, charge?: CreditCharge) {
   return reserveSpend(userId, requestId, amount, charge);
 }
 
@@ -25,7 +29,7 @@ export function reserveProductionAiSmoke(userId: string, requestId: string, amou
 }
 
 async function reserveSpend(userId: string, requestId: string, amount: number,
-  charge?: { credits: number; sandbox: boolean }, productionSmoke = false) {
+  charge?: CreditCharge, productionSmoke = false) {
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 10_000_000) throw new AiSpendBlocked();
   if (charge && (!Number.isSafeInteger(charge.credits) || charge.credits <= 0 || amount > charge.credits * chfMicrosPerCredit)) {
     throw new AiSpendBlocked();
@@ -43,6 +47,8 @@ async function reserveSpend(userId: string, requestId: string, amount: number,
       productMonth = result.rows[0].month;
       await db.query('INSERT INTO ai_product_spend (month) VALUES ($1) ON CONFLICT DO NOTHING', [productMonth]);
     }
+    if (productMonth) await db.query('SELECT 1 FROM ai_product_spend WHERE month = $1 FOR UPDATE', [productMonth]);
+    const activeLimit = productMonth ? (await monthlyAiBudget(db, productMonth)).limitMicros : limit;
     const inserted = await db.query(
       `INSERT INTO ai_spend_reservations (id, user_id, request_id, reserved_micros, product_month)
        VALUES ($1, $2, $3, $4, $5) ON CONFLICT (user_id, request_id) DO NOTHING RETURNING id`,
@@ -51,7 +57,7 @@ async function reserveSpend(userId: string, requestId: string, amount: number,
     if (!inserted.rowCount) throw new DuplicateAiRequest();
     const reserved = productMonth ? await db.query(
       `UPDATE ai_product_spend SET committed_micros = committed_micros + $1
-       WHERE month = $2 AND NOT halted AND committed_micros + $1 <= $3`, [amount, productMonth, limit],
+       WHERE month = $2 AND NOT halted AND committed_micros + $1 <= $3`, [amount, productMonth, activeLimit],
     ) : await db.query(
       `UPDATE ai_spend_budget SET committed_micros = committed_micros + $1
        WHERE id = 'internal-test' AND NOT halted AND committed_micros + $1 <= 10000000`,
@@ -64,7 +70,15 @@ async function reserveSpend(userId: string, requestId: string, amount: number,
       );
       if (committedSales.rowCount) throw new AiSpendBlocked();
     }
-    if (charge) await reserveCredits(db, userId, id, charge.credits, charge.sandbox);
+    if (charge) {
+      if (charge.requiresPaidPass && !await hasActivePaidPass(db, userId)) throw new PaidPassRequired();
+      const source = await reserveCredits(db, userId, id, charge.credits, charge.sandbox, charge.startCreditEligible);
+      if (source === 'start' && !await hasCurrentCreditCapacity(db, 0, activeLimit)) throw new AiSpendBlocked();
+      if (charge.action) await db.query(
+        'UPDATE ai_spend_reservations SET action = $2, starter_credit = $3 WHERE id = $1',
+        [id, charge.action, source === 'start'],
+      );
+    }
     await db.query('COMMIT');
     return id;
   } catch (error) {
@@ -75,23 +89,35 @@ async function reserveSpend(userId: string, requestId: string, amount: number,
   }
 }
 
-export async function settleAiSpend(id: string, actual: number) {
+export async function settleAiSpend(id: string, actual: number | undefined, returnCredits = actual === 0) {
   const db = await databasePool().connect();
   try {
     await db.query('BEGIN');
+    const { rows: [scope] } = await db.query<{ product_month: string | null }>(
+      'SELECT product_month::text FROM ai_spend_reservations WHERE id = $1', [id]);
+    if (scope?.product_month) await db.query('SELECT 1 FROM ai_product_spend WHERE month = $1 FOR UPDATE', [scope.product_month]);
+    else await db.query("SELECT 1 FROM ai_spend_budget WHERE id = 'internal-test' FOR UPDATE");
     const reservation = await db.query<{ reserved_micros: number; actual_micros: number | null; product_month: string | null }>(
       'SELECT reserved_micros, actual_micros, product_month::text FROM ai_spend_reservations WHERE id = $1 FOR UPDATE', [id],
     );
     const row = reservation.rows[0];
-    if (row?.actual_micros === null) {
+    if (row && returnCredits) {
+      const restored = await db.query(`UPDATE ai_spend_reservations SET credits_restored = true
+        WHERE id = $1 AND NOT credits_restored RETURNING id`, [id]);
+      if (restored.rowCount) await restoreCredits(db, id);
+    }
+    if (row?.actual_micros === null && actual !== undefined) {
       if (!Number.isSafeInteger(actual) || actual < 0 || actual > row.reserved_micros) {
         if (row.product_month) await db.query('UPDATE ai_product_spend SET halted = true WHERE month = $1', [row.product_month]);
         else await db.query("UPDATE ai_spend_budget SET halted = true WHERE id = 'internal-test'");
+        if (Number.isSafeInteger(actual) && actual > row.reserved_micros && actual <= 2_147_483_647) {
+          await db.query('UPDATE ai_spend_reservations SET actual_micros = reserved_micros, cost_overrun_micros = $2 WHERE id = $1',
+            [id, actual - row.reserved_micros]);
+        }
       } else {
         const release = row.reserved_micros - actual;
         if (row.product_month) await db.query('UPDATE ai_product_spend SET committed_micros = committed_micros - $1 WHERE month = $2', [release, row.product_month]);
         else await db.query("UPDATE ai_spend_budget SET committed_micros = committed_micros - $1 WHERE id = 'internal-test'", [release]);
-        if (actual === 0) await restoreCredits(db, id);
         await db.query('UPDATE ai_spend_reservations SET actual_micros = $2 WHERE id = $1', [id, actual]);
       }
     }

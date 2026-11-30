@@ -15,3 +15,4 @@ export type RecurringPlan = typeof recurringPlans[number];
 export const FREE_PLAN = { amount: 0, limit: 0 } as const;
 export const chfMicrosPerCredit = 10_000;
 export const letterCredits = 3;
+export const freeStartCredits = 3;
