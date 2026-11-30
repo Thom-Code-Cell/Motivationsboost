@@ -5,6 +5,7 @@ import JSZip from 'jszip';
 import { jsPDF } from 'jspdf';
 import { test, expect, type Page } from '@playwright/test';
 import { openTestDatabase } from './setup';
+import { parseDocument } from '../../src/lib/server/document-parser';
 
 test.use({ locale: 'de-CH' });
 test.beforeEach(async () => {
@@ -188,11 +189,12 @@ test('blocks anonymous access and cross-site application writes', async ({ reque
   })).status()).toBe(403);
 });
 
-test('guided draft and optional translated notice are separate', async ({ page }) => {
+test('FREE review settings persist and export a visible notice to selected documents', async ({ page, context }) => {
   await createAccount(page);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const externalRequests: string[] = [];
   page.on('request', request => {
-    if (request.method() === 'POST' && request.url().endsWith('/api/v2/letter')) externalRequests.push(request.url());
+    if (request.method() === 'POST' && /\/api\/v2\/(letter|career)$/.test(request.url())) externalRequests.push(request.url());
   });
   await page.getByLabel('Lebenslauf und nachgewiesene Erfahrungen').fill('Ich habe mehrere Jahre ein kleines Team koordiniert und Arbeitsabläufe dokumentiert.');
   await page.getByLabel('Text der Stellenanzeige').fill('Gesucht wird eine verantwortungsvolle Person für die Koordination des Betriebs.');
@@ -205,33 +207,65 @@ test('guided draft and optional translated notice are separate', async ({ page }
   const draft = page.getByLabel('Motivationsschreiben bearbeiten');
   await expect(draft).toHaveValue(/Schichtplanung/);
   const originalDraft = await draft.inputValue();
-  const notice = page.getByLabel('Datenschutzhinweis zum Kopieren');
+  await page.getByText('Mein Karriereprofil', { exact: true }).click();
+  const settings = page.getByRole('region', { name: 'Hinweis zur Bewerbungsprüfung', exact: true });
+  const notice = settings.getByRole('textbox', { name: 'Text des Prüfhinweises' });
+  const activation = settings.getByRole('checkbox', { name: 'Hinweis zur menschlichen Prüfung hinzufügen' });
+  await expect(activation).not.toBeChecked();
   const germanNotice = await notice.inputValue();
-  await page.getByLabel('Sprache des Datenschutzhinweises').selectOption('en');
+  expect(germanNotice).toContain('Ich bitte darum, meine Bewerbungsunterlagen');
+  await settings.getByRole('combobox', { name: 'Sprache des Hinweises' }).selectOption('en');
   await expect(notice).not.toHaveValue(germanNotice);
   await expect(page.getByText('Vorschau des angehängten Hinweises')).toHaveCount(0);
-  await page.getByRole('checkbox', { name: /Datenschutzhinweis beim Herunterladen/ }).check();
+  const custom = 'Human review requested for this synthetic application.';
+  await notice.fill(custom);
+  await settings.getByRole('button', { name: 'Hinweis kopieren' }).click();
+  await expect(settings.getByText('Hinweis kopiert.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(custom);
+  await activation.check();
+  await settings.getByRole('checkbox', { name: 'Lebenslauf', exact: true }).check();
+  await settings.getByRole('checkbox', { name: 'Bewerbungs-E-Mail', exact: true }).check();
+  await expect(settings.getByRole('region', { name: 'Live-Dokumentenvorschau' })).toContainText(custom);
   await expect(page.getByText('Vorschau des angehängten Hinweises')).toBeVisible();
   await expect(draft).toHaveValue(originalDraft);
+  await page.getByRole('textbox', { name: 'Eigene Bewerbungs-E-Mail' }).fill('Synthetic email for the vacancy.');
   for (const [format, label] of [['txt', 'Als Textdatei herunterladen'], ['pdf', 'Als PDF herunterladen'], ['docx', 'Als Word-Datei herunterladen']]) {
     const pendingDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: label }).click();
+    await page.getByRole('button', { name: label, exact: true }).click();
     const download = await pendingDownload;
     expect(download.suggestedFilename()).toBe('motivationsschreiben.' + format);
     const data = await readFile(await download.path());
-    if (format === 'txt') expect(data.toString()).toContain(originalDraft);
-    if (format === 'pdf') expect(data.subarray(0, 5).toString()).toBe('%PDF-');
-    if (format === 'docx') {
-      const zip = await JSZip.loadAsync(data);
-      const xml = await zip.file('word/document.xml')?.async('string');
-      expect(xml).toContain('Schichtplanung');
-      expect(xml).toContain('human');
+    const text = format === 'txt' ? data.toString() : await parseDocument(data, format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    expect(text).toContain('Schichtplanung');
+    expect(text.replace(/\s+/g, ' ')).toContain(custom);
+  }
+  for (const [label, filename] of [['Lebenslauf', 'lebenslauf'], ['Bewerbungs-E-Mail', 'bewerbungs-email']]) {
+    for (const [format, title, mime] of [['pdf', 'Als PDF herunterladen', 'application/pdf'],
+      ['docx', 'Als Word-Datei herunterladen', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']]) {
+      const pendingDownload = page.waitForEvent('download');
+      await page.getByRole('button', { name: label + ' · ' + title, exact: true }).click();
+      const download = await pendingDownload;
+      expect(download.suggestedFilename()).toBe(filename + '.' + format);
+      const text = await parseDocument(await readFile(await download.path()), mime);
+      expect(text.replace(/\s+/g, ' ')).toContain(custom);
     }
   }
   expect(externalRequests).toEqual([]);
   await page.reload();
   await expect(page.getByLabel('Motivationsschreiben bearbeiten')).toHaveValue(originalDraft);
-  await expect(page.getByRole('checkbox', { name: /Datenschutzhinweis beim Herunterladen/ })).not.toBeChecked();
+  await page.getByText('Mein Karriereprofil', { exact: true }).click();
+  await expect(activation).toBeChecked();
+  await expect(notice).toHaveValue(custom);
+  const emailEditor = page.getByRole('region', { name: 'Lebenslauf und Bewerbungs-E-Mail exportieren' });
+  await emailEditor.getByText('Hinweis zur Bewerbungsprüfung', { exact: true }).click();
+  const emailSettings = emailEditor.getByRole('region', { name: 'Hinweis zur Bewerbungsprüfung', exact: true });
+  await expect(emailSettings.getByRole('region', { name: 'Live-Dokumentenvorschau' })).toContainText(custom);
+  await emailSettings.getByRole('checkbox', { name: 'Bewerbungs-E-Mail', exact: true }).uncheck();
+  await expect(settings.getByRole('checkbox', { name: 'Bewerbungs-E-Mail', exact: true })).not.toBeChecked();
+  await expect(emailSettings.getByRole('region', { name: 'Live-Dokumentenvorschau' })).not.toContainText(custom);
+  await emailSettings.getByRole('checkbox', { name: 'Hinweis zur menschlichen Prüfung hinzufügen' }).uncheck();
+  await expect(activation).not.toBeChecked();
+  await expect(page.getByText('Vorschau des angehängten Hinweises')).toHaveCount(0);
 });
 
 test('legal pages render without horizontal overflow', async ({ page }) => {
@@ -511,12 +545,20 @@ test('Android workspace imports a vacancy, completes the dossier and downloads s
     await page.screenshot({ path: join(process.env.MOTIVATIONS_ANDROID_ASSETS_DIR, 'Bewerbungsmappe.png'), scale: 'device' });
   }
   await page.getByRole('checkbox', { name: 'gewählt.txt', exact: true }).check();
+  const profileSummary = page.getByText('Mein Karriereprofil', { exact: true });
+  const expandedProfile = page.getByRole('region', { name: 'Hinweis zur Bewerbungsprüfung', exact: true });
+  if (!await expandedProfile.isVisible()) await profileSummary.click();
+  await expandedProfile.getByRole('checkbox', { name: 'Hinweis zur menschlichen Prüfung hinzufügen' }).check();
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'ZIP mit Word-Dateien herunterladen' }).click();
   const zip = await JSZip.loadAsync(await readFile(await (await pending).path()));
   expect(Object.keys(zip.files).filter(name => name.endsWith('.docx'))).toHaveLength(4);
   expect(Object.keys(zip.files).some(name => name.endsWith('-gewählt.txt'))).toBe(true);
   expect(Object.keys(zip.files).some(name => name.endsWith('-privat.txt'))).toBe(false);
+  expect(await zip.file('2-letter.docx')?.async('uint8array').then(async doc => {
+    const word = await JSZip.loadAsync(doc);
+    return word.file('word/document.xml')?.async('string');
+  })).toContain('personne responsable');
   await page.reload();
   await expect(page.getByLabel('Sprache der Bewerbungsunterlagen')).toHaveValue('fr');
   await expect(page.getByText(/Welche Handlung hat dir/)).toBeVisible();

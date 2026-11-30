@@ -16,6 +16,7 @@ import { POST } from '@/app/api/v2/career/route';
 import { PaidPassRequired } from '@/lib/server/ai-credits';
 import { attributablePayout } from '@/lib/server/payrexx-ai-revenue';
 import { letterStyleHints } from '@/lib/letter-style-review';
+import { gradeCareerMatch } from '@/lib/career-match';
 
 const application = {
   cv: 'Fiktiver Lebenslauf mit dokumentierten Erfahrungen.',
@@ -105,6 +106,20 @@ it('executes only a validated job search after reserving the single provider cal
   expect((await POST(request(chat))).status).toBe(502);
   expect(mocks.search).toHaveBeenCalledTimes(1);
   expect(mocks.settle).toHaveBeenLastCalledWith('synthetic-receipt', expect.any(Number), true);
+});
+
+it('scores only requirements quoted from the vacancy and downgrades fabricated evidence', () => {
+  const vacancy = 'Zwingend: Disposition von Gütern. Vorteil: Englisch. Weiterbildung in Logistik erwünscht.';
+  const evidence = 'Disposition von Gütern. Englisch B1.';
+  const result = gradeCareerMatch(JSON.stringify({ requirements: [
+    { quote: 'Disposition von Gütern', priority: 'required', level: 'supported', evidence: 'Disposition von Gütern' },
+    { quote: 'Englisch', priority: 'preferred', level: 'partial', evidence: 'Englisch B1' },
+    { quote: 'Weiterbildung in Logistik', priority: 'preferred', level: 'supported', evidence: 'Erfundener Abschluss' },
+    { quote: 'Nicht im Inserat', priority: 'required', level: 'supported', evidence: 'Englisch B1' },
+  ] }), vacancy, evidence);
+  expect(result?.score).toBe(70);
+  expect(result?.requirements.map(item => item.level)).toEqual(['supported', 'partial', 'unproven']);
+  expect(result?.requirements[2].evidence).toBe('');
 });
 
 it('requires a fully attributable payout and recognises attributable corrections and reversals', () => {

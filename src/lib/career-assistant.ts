@@ -1,6 +1,6 @@
 import type { ProductLocale } from './product-locale';
 
-export const careerActionCredits = { chat: 2, dossier: 6 } as const;
+export const careerActionCredits = { chat: 2, dossier: 6, match: 2 } as const;
 
 export type CareerDossier = Record<'cv' | 'letter' | 'email' | 'review', string>;
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createTextPdf } from '@/lib/export-documents';
-import { applicationPrivacyNotices, appendApplicationPrivacyNotice } from '@/lib/application-privacy-notice';
+import { applicationPrivacyNotices, appendApplicationPrivacyNotice, defaultApplicationReview, reviewForDocument } from '@/lib/application-privacy-notice';
+import { createApplicationDocument } from '@/lib/application-document-export';
 import { parseDocument } from '@/lib/server/document-parser';
 import { pcmToWav } from '@/lib/audio';
 import { Document, Paragraph, Packer } from 'docx';
@@ -44,11 +45,26 @@ describe('optional application privacy notice', () => {
   it('includes the visible notice in exported PDF and Word documents', async () => {
     const text = appendApplicationPrivacyNotice('Meine Bewerbung', true);
     const pdf = await parseDocument(Buffer.from(createTextPdf(text).output('arraybuffer')), 'application/pdf');
-    expect(pdf).toContain('Datenschutzhinweis zur Bewerbung');
-    expect(pdf).toContain('natürliche Person');
+    expect(pdf).toContain('Hinweis zur Bewerbungsprüfung');
+    expect(pdf).toContain('verantwortliche Person');
     const doc = new Document({ sections: [{ children: text.split('\n').map(line => new Paragraph(line)) }] });
     const word = await parseDocument(await Packer.toBuffer(doc), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    expect(word).toContain('Datenschutzhinweis zur Bewerbung');
-    expect(word).toContain('natürliche Person');
+    expect(word).toContain('Hinweis zur Bewerbungsprüfung');
+    expect(word).toContain('verantwortliche Person');
+  });
+  it('exports all four notice languages as visible PDF and Word text and respects document selection', async () => {
+    expect(reviewForDocument('Original', 'letter', defaultApplicationReview, 'de')).toBe('Original');
+    for (const language of ['de', 'en', 'fr', 'it'] as const) {
+      const preferences = { ...defaultApplicationReview, active: true, enabled: ['cv' as const] };
+      expect(reviewForDocument('Original', 'email', preferences, language)).toBe('Original');
+      const text = reviewForDocument('Original', 'cv', preferences, language);
+      const heading = applicationPrivacyNotices[language].split('\n')[0];
+      for (const [format, mime] of [['pdf', 'application/pdf'], ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']] as const) {
+        const data = Buffer.from(await (await createApplicationDocument(text, format)).arrayBuffer());
+        expect(await parseDocument(data, mime)).toContain(heading);
+      }
+    }
+    const custom = { ...defaultApplicationReview, active: true, customText: { de: 'A\u200buch sichtbarer Text' } };
+    expect(reviewForDocument('Original', 'letter', custom, 'de')).toBe('Original\n\nAuch sichtbarer Text');
   });
 });

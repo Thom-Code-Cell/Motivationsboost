@@ -2,6 +2,7 @@ import { z } from 'zod/v3';
 import { storedEvidenceItem } from './letter-evidence';
 import { careerMemorySchema, type CareerMemory } from './career-memory';
 import { productLocales } from './product-locale';
+import { applicationReviewSchema } from './application-privacy-notice';
 
 export const documentCategories = ['Lebenslauf', 'Arbeitszeugnis', 'Diplom oder Zertifikat', 'Bewerbungsfoto', 'Sonstige Bewerbungsunterlage'] as const;
 export const maximumLocalFileBytes = 20 * 1024 * 1024;
@@ -45,6 +46,8 @@ const backupSchema = z.object({
     letter: z.string().max(30000),
     evidence: z.array(storedEvidenceItem).max(12).optional(),
     outputLanguage: z.enum(productLocales).optional(),
+    reviewNotice: applicationReviewSchema.optional(),
+    applicationEmail: z.string().max(12000).optional(),
   }).strict(),
   documents: z.array(documentInfo.extend({ content: z.string().min(1).max(Math.ceil(maximumLocalFileBytes / 3) * 4) })),
   career: careerMemorySchema.optional(),

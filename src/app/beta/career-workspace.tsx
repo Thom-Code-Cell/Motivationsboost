@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { careerActionCredits, rankCareerJobs, type CareerDossier, type CareerJob } from '@/lib/career-assistant';
 import { careerChatHistory, careerChatTopics, careerMemoryKey, careerMessageSchema, careerProfileFields, emptyCareerMemory, jobRadarFrequencies, readCareerMemory, type CareerChatTopic, type CareerMemory } from '@/lib/career-memory';
 import { careerWorkspaceCopy } from '@/lib/career-workspace-copy';
@@ -9,6 +9,11 @@ import { letterReviewCopy, letterStyleHints } from '@/lib/letter-style-review';
 import type { ProductLocale } from '@/lib/product-locale';
 import { readLocalDocuments } from '@/lib/local-vault';
 import { readLocalRecord, updateLocalRecord } from '@/lib/local-workspace';
+import { reviewForDocument, type ApplicationReview, type ReviewDocumentKind } from '@/lib/application-privacy-notice';
+import { createApplicationDocument } from '@/lib/application-document-export';
+import { productDraftCopy } from '@/lib/product-draft-copy';
+import { ApplicationReviewEditor } from './application-review';
+import { CareerMatchPanel } from './career-match';
 
 const labels = {
   de: ['Stellensuche und Bewerbungscoach', 'Dein Berufsziel und deine Fähigkeiten', 'Regionen, mit Kommas getrennt', 'Schreibprobe oder gewünschter Ton', 'Stellen suchen', 'Derzeit keine passenden Stellen aus diesen Arbeitgeberfeeds.', 'Übereinstimmungen', 'Inserat übernehmen', 'Profil- und Stilchat', 'Schreib dem Coach oder bitte ihn um eine Einstiegsfrage.', 'Senden', 'Bewerbungsmappe entwerfen', 'Lebenslauf', 'Motivationsschreiben', 'Bewerbungs-E-Mail', 'Prüfliste', 'ZIP mit Word-Dateien herunterladen', 'Nur gewünschte lokale Anhänge einschliessen', 'Ich erlaube OpenAI, die für diese Aktion vorbereiteten Texte zu verarbeiten. Entferne vorher sensible und unnötige Angaben.', 'Für die Mappe sind Lebenslauftext und Stellenanzeige erforderlich.', 'Bitte prüfe die Entwürfe und ergänze fehlende Angaben vor dem Versand.', 'Diese Aktion war gerade nicht möglich. Prüfe Pass, Guthaben und KI-Freigabe.', 'Verfügbare Arbeitgeberfeeds', 'Bearbeitung läuft …', 'Aktive Abos und Wochenpässe schalten diese Funktionen frei.'],
@@ -52,10 +57,13 @@ async function fetchJobs(profile: string, preferences: string, region: string): 
   return { results: rankCareerJobs(data.jobs, profile, preferences, region), sources: data.sources, omitted: data.omitted ?? 0 };
 }
 
-export function CareerWorkspace({ userId, language, documentLanguage, values, balance, paidPass, onJob, onSpend }: {
+export function CareerWorkspace({ userId, language, documentLanguage, reviewNotice, onReviewChange, profileSettings, values, balance, paidPass, onJob, onSpend }: {
   userId: string;
   language: ProductLocale;
   documentLanguage: ProductLocale;
+  reviewNotice: ApplicationReview;
+  onReviewChange: (next: ApplicationReview) => void;
+  profileSettings: ReactNode;
   values: LetterDraftInput;
   balance: number;
   paidPass: boolean;
@@ -266,11 +274,11 @@ export function CareerWorkspace({ userId, language, documentLanguage, values, ba
     setBusy(true);
     setError('');
     try {
-      const [{ default: JSZip }, { Document, Packer, Paragraph }] = await Promise.all([import('jszip'), import('docx')]);
+      const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
       await Promise.all(documentKeys.map(async (key, index) => {
-        const children = dossier[key].split(/\r?\n/).map(line => new Paragraph(line));
-        const doc = await Packer.toBlob(new Document({ sections: [{ children }] }));
+        const text = key === 'review' ? dossier[key] : reviewForDocument(dossier[key], key, reviewNotice, documentLanguage);
+        const doc = await createApplicationDocument(text, 'docx');
         zip.file((index + 1) + '-' + key + '.docx', doc);
       }));
       const folder = attachments.length ? zip.folder('attachments') : null;
@@ -286,6 +294,25 @@ export function CareerWorkspace({ userId, language, documentLanguage, values, ba
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
       setError(unavailable);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadDossierPdf(key: ReviewDocumentKind) {
+    if (!dossier || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const text = reviewForDocument(dossier[key], key, reviewNotice, documentLanguage);
+      const url = URL.createObjectURL(await createApplicationDocument(text, 'pdf'));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = key + '.pdf';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setError(productDraftCopy[language].unsupportedPdf);
     } finally {
       setBusy(false);
     }
@@ -355,6 +382,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, values, ba
           <button type="button" className={buttonClass} onClick={() => void updateProfile(true)}>{copy.clear}</button>
         </div>
       </fieldset>
+      {profileSettings}
     </details>
     {memoryNotice && <p role={memoryNotice === 'storageError' ? 'alert' : 'status'}>{copy[memoryNotice]}</p>}
       <h3 className="font-semibold">{searchHeading}</h3>
@@ -362,6 +390,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, values, ba
       {jobs && renderJobResults(jobs)}
       {jobs && !jobs.results.length && jobs.sources.some(source => source.available) && <p>{noJobs}</p>}
       {paidPass && <>
+      <CareerMatchPanel language={language} currentVacancy={values.job} balance={balance} onSpend={onSpend} />
       <div className="space-y-2 border-t pt-4">
         {!dossierInput.success && <p className="text-sm">{requirements}</p>}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={dossierConsent} onChange={event => setDossierConsent(event.target.checked)} />{consentLabel}</label>
@@ -371,9 +400,18 @@ export function CareerWorkspace({ userId, language, documentLanguage, values, ba
       </div>
       {dossier && <div className="space-y-3">
         <p className="text-sm">{proofread}</p>
-        {documentKeys.map((key, index) => <label key={key} className="block">{docLabels[index]}
-          <textarea className={inputClass} rows={6} value={dossier[key]} onChange={event => setDossier({ ...dossier, [key]: event.target.value })} />
-        </label>)}
+        {documentKeys.map((key, index) => <div key={key} className="space-y-2">
+          <label className="block">{docLabels[index]}
+            <textarea className={inputClass} rows={6} value={dossier[key]} onChange={event => setDossier({ ...dossier, [key]: event.target.value })} />
+          </label>
+          {key !== 'review' && <>
+            <ApplicationReviewEditor kind={key} locale={language} documentLanguage={documentLanguage}
+              value={reviewNotice} onChange={onReviewChange} documents={dossier} />
+            <button type="button" className={buttonClass} disabled={busy || !dossier[key].trim()} onClick={() => void downloadDossierPdf(key)}>
+              {docLabels[index]} · {productDraftCopy[language].downloadPdf}
+            </button>
+          </>}
+        </div>)}
         {letterStyleHints(dossier.letter, documentLanguage).map(hint => <p key={hint} className="text-sm">{letterReviewCopy[language].heading}. {hint}</p>)}
         {!!documents.length && <fieldset><legend>{attachmentLabel}</legend>
           {documents.map(item => <label key={item.id} className="flex gap-2">

@@ -6,6 +6,8 @@ import { PLANS } from '@/lib/plans';
 import { LandingNavigation } from './landing-navigation';
 import { ReleasedProductHome } from './released-product-home';
 import { publicPayrexxPlans } from '@/lib/server/public-payrexx-plans';
+import { applicationReviewCopy } from '@/lib/application-review-copy';
+import { ShieldCheck } from 'lucide-react';
 import './sites-landing.css';
 
 export const revalidate = 60;
@@ -19,6 +21,7 @@ export default function ProductHome() {
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(publicProductSchema('de')) }} />
     <ReleasedProductHome offers={publicPayrexxPlans()} career={careerLandingApproved()} />
   </>;
+  const humanReview = applicationReviewCopy.de;
   return <div id="start" className="motivationsboost-landing">
     <a className="skip" href="#inhalt">Zum Inhalt</a>
     <LandingNavigation />
@@ -43,6 +46,13 @@ export default function ProductHome() {
     </div>
     </section>
 
+    <section className="section sand" aria-labelledby="human-review-principle">
+      <div className="wrap">
+        <ShieldCheck aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-800" />
+        <h2 id="human-review-principle">{humanReview.principle}</h2>
+        <p className="mt-3 max-w-2xl">{humanReview.benefit}</p>
+      </div>
+    </section>
     <section className="section wrap" id="funktionen">
     <div className="section-heading">
       <p className="eyebrow">Mehr als ein Motivationsschreiben</p>
@@ -51,6 +61,7 @@ export default function ProductHome() {
       <p className="prototype-note">Geplanter Funktionsumfang · Produktabnahme ausstehend</p>
     </div>
     <div className="features">
+      <article><ShieldCheck aria-hidden="true" className="mb-2 h-5 w-5 text-emerald-800" /><h3>{humanReview.feature}</h3><p>{humanReview.benefit}</p></article>
       <article data-status="planned"><span aria-hidden="true">◎</span><h3>Persönliches Bewerbungsprofil</h3><p>Halte deine Stärken, Rollen und belegbaren Erfolge fest.</p></article>
       <article data-status="planned"><span aria-hidden="true">▤</span><h3>Lebenslauf aus Arbeitszeugnissen</h3><p>Lass aus deinen Zeugnissen einen Lebenslaufentwurf erstellen. Prüfe und ergänze, was fehlt.</p></article>
       <article data-status="planned"><span aria-hidden="true">⌕</span><h3>Stellensuche und Stellenanalyse</h3><p>Übernimm ein Inserat per Link oder lass passende offene Stellen zu deinem Profil suchen.</p></article>
@@ -179,6 +190,7 @@ export default function ProductHome() {
         <details><summary>Kann die KI passende Stellen für mich finden?<i aria-hidden="true"></i></summary><p>Die geplante Stellensuche soll dein bestätigtes Profil mit offenen Stellen aus den unterstützten Quellen abgleichen. Du kannst deine Wünsche ergänzen, die Gründe für einen Vorschlag ansehen und selbst entscheiden, welche Stelle du weiterverfolgst.</p></details>
         <details><summary>Kann ich mich beruflich neu orientieren?<i aria-hidden="true"></i></summary><p>Ja, im Produktkonzept ist Neuorientierung vorgesehen. Die Anwendung soll übertragbare Kompetenzen herausarbeiten und dir helfen, passende Rollen oder Branchen zu erkunden.</p></details>
         <details><summary>Werden meine Erfahrungen und Qualifikationen erfunden?<i aria-hidden="true"></i></summary><p>Die Entwürfe sollen sich auf deine Angaben und belegbaren Erfahrungen stützen. Prüfe alle Aussagen vor dem Versand und korrigiere unzutreffende Vorschläge.</p></details>
+        <details><summary>{humanReview.question}<i aria-hidden="true"></i></summary><p>{humanReview.answer}</p></details>
         <details><summary>Wo werden meine Bewerbungsunterlagen gespeichert?<i aria-hidden="true"></i></summary><p>Persönliche Unterlagen sollen grundsätzlich lokal auf deinem Gerät gespeichert werden. Die endgültigen Angaben hängen von der technischen Abnahme ab.</p></details>
         <details><summary>Welche Daten werden an OpenAI übertragen?<i aria-hidden="true"></i></summary><p>Bei optionalen KI-Anfragen sollen nur die für die gewählte Aufgabe erforderlichen Angaben an den KI-Dienst übertragen werden. Die genauen Datenfelder, Bedingungen und Speicherfristen werden vor Veröffentlichung geprüft und dokumentiert.</p></details>
         <details><summary>Kann ich Motivationsboost kostenlos ausprobieren?<i aria-hidden="true"></i></summary><p>Ein kostenloser Einstieg ist vorgesehen. Welche Funktionen und Kontingente er umfasst, steht vor der kommerziellen Abnahme noch aus.</p></details>

@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { ShieldCheck } from 'lucide-react';
 import { billingWorkspacePath } from '@/lib/workspace-routes';
 import { useProductLanguage } from '@/components/product-language';
 import { legalCopy } from '@/lib/legal-translations';
@@ -11,6 +12,7 @@ import { productLocales, type ProductLocale } from '@/lib/product-locale';
 import { weeklyCheckoutCopy } from '@/lib/product-weekly-copy';
 import { releasedLandingCopy } from '@/lib/released-landing-copy';
 import { careerLandingCopy } from '@/lib/career-landing-copy';
+import { applicationReviewCopy } from '@/lib/application-review-copy';
 import { LandingNavigation } from './landing-navigation';
 
 const languageNames = { de: 'Deutsch', en: 'English', fr: 'Français', it: 'Italiano' };
@@ -42,6 +44,7 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
     ['✎', copy.draft, copy.draftText],
   ];
   const careerCopy = career ? careerLandingCopy[locale] : undefined;
+  const review = applicationReviewCopy[locale];
   return <div id="start" lang={locale} className="motivationsboost-landing">
     <a className="skip" href="#inhalt">{copy.skip}</a>
     <LandingNavigation showGuides={false} fixedLocale={fixedLocale} />
@@ -59,12 +62,21 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
           </figure>
         </div>
       </section>
+      <section className="section sand" aria-labelledby="human-review-principle">
+        <div className="wrap">
+          <ShieldCheck aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-800" />
+          <h2 id="human-review-principle" className="max-w-3xl">{review.principle}</h2>
+          <p className="mt-3 max-w-2xl">{review.benefit}</p>
+          <div className="actions"><Link className="button outline" href="/app">{copy.free}</Link></div>
+        </div>
+      </section>
       <section className="section wrap" id="funktionen">
         <div className="section-heading"><h2>{copy.features}</h2></div>
         <div className="features">{features.map(([icon, title, body]) => <article key={title}>
           <span aria-hidden="true">{icon}</span><h3>{title}</h3><p>{body}</p>
         </article>)}
           {careerCopy?.examples.map(([title, body]) => <article key={title}><h3>{title}</h3><p>{body}</p></article>)}
+          <article><ShieldCheck aria-hidden="true" className="mb-2 h-5 w-5 text-emerald-800" /><h3>{review.feature}</h3><p>{review.benefit}</p></article>
         </div>
       </section>
       <section className="section dark" id="datenschutz">
@@ -96,6 +108,13 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
             </article>;
           })}
         </div>
+      </section>
+      <section className="section wrap" aria-labelledby="application-review-faq">
+        <h2 id="application-review-faq">FAQ</h2>
+        <details className="mt-3 rounded-lg border p-4">
+          <summary className="cursor-pointer font-semibold">{review.question}</summary>
+          <p className="mt-2 max-w-2xl">{review.answer}</p>
+        </details>
       </section>
     </main>
     <footer className="site-footer"><div className="wrap footer-grid">
