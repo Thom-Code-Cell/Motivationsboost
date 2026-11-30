@@ -208,8 +208,16 @@ test('FREE review settings persist and export a visible notice to selected docum
   await expect(draft).toHaveValue(/Schichtplanung/);
   const originalDraft = await draft.inputValue();
   await page.getByText('Mein Karriereprofil', { exact: true }).click();
-  const settings = page.getByRole('region', { name: 'Hinweis zur Bewerbungsprüfung', exact: true });
+  const profile = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^Mein Karriereprofil$/ }) });
+  const settings = profile.getByRole('region', { name: 'Hinweis zur Bewerbungsprüfung', exact: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const viewport = page.viewportSize();
+  if (viewport && viewport.width > 768) {
+    await page.setViewportSize({ width: 768, height: 900 });
+    await expect(settings).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.setViewportSize(viewport);
+  }
   const notice = settings.getByRole('textbox', { name: 'Text des Prüfhinweises' });
   const activation = settings.getByRole('checkbox', { name: 'Hinweis zur menschlichen Prüfung hinzufügen' });
   await expect(activation).not.toBeChecked();
