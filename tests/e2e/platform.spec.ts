@@ -209,6 +209,7 @@ test('FREE review settings persist and export a visible notice to selected docum
   const originalDraft = await draft.inputValue();
   await page.getByText('Mein Karriereprofil', { exact: true }).click();
   const settings = page.getByRole('region', { name: 'Hinweis zur Bewerbungsprüfung', exact: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const notice = settings.getByRole('textbox', { name: 'Text des Prüfhinweises' });
   const activation = settings.getByRole('checkbox', { name: 'Hinweis zur menschlichen Prüfung hinzufügen' });
   await expect(activation).not.toBeChecked();
@@ -257,7 +258,7 @@ test('FREE review settings persist and export a visible notice to selected docum
   await expect(activation).toBeChecked();
   await expect(notice).toHaveValue(custom);
   const emailEditor = page.getByRole('region', { name: 'Lebenslauf und Bewerbungs-E-Mail exportieren' });
-  await emailEditor.getByText('Hinweis zur Bewerbungsprüfung', { exact: true }).click();
+  await emailEditor.locator('summary').filter({ hasText: 'Hinweis zur Bewerbungsprüfung' }).click();
   const emailSettings = emailEditor.getByRole('region', { name: 'Hinweis zur Bewerbungsprüfung', exact: true });
   await expect(emailSettings.getByRole('region', { name: 'Live-Dokumentenvorschau' })).toContainText(custom);
   await emailSettings.getByRole('checkbox', { name: 'Bewerbungs-E-Mail', exact: true }).uncheck();
@@ -350,17 +351,19 @@ test('uses the browser language until an explicit setting overrides it', async (
 
 test('localizes the signed-in workspace and keeps the reset link language', async ({ page }) => {
   await createAccount(page);
+  await page.getByText('Mein Karriereprofil', { exact: true }).click();
   const translations = [
-    ['Sprache', 'en', 'My applications', 'Create cover letter', 'Privacy notice language'],
-    ['Language', 'fr', 'Mes candidatures', 'Créer une lettre de motivation', 'Langue de l’avis de confidentialité'],
-    ['Langue', 'it', 'Le mie candidature', 'Crea la lettera di motivazione', 'Lingua dell’informativa sulla privacy'],
+    ['Sprache', 'en', 'My applications', 'Create cover letter', 'Notice language', 'Human review notice text'],
+    ['Language', 'fr', 'Mes candidatures', 'Créer une lettre de motivation', 'Langue de la demande', 'Texte de la demande d’examen humain'],
+    ['Langue', 'it', 'Le mie candidature', 'Crea la lettera di motivazione', 'Lingua della richiesta', 'Testo della richiesta di revisione umana'],
   ];
-  for (const [picker, locale, applications, draft, privacy] of translations) {
+  for (const [picker, locale, applications, draft, privacy, noticeText] of translations) {
     await page.getByRole('combobox', { name: picker, exact: true }).selectOption(locale);
     await expect(page.getByRole('main')).toHaveAttribute('lang', locale);
     await expect(page.getByRole('heading', { name: applications, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: draft, exact: true })).toBeVisible();
-    await expect(page.getByLabel(privacy, { exact: true })).toHaveValue(locale);
+    await expect(page.getByRole('combobox', { name: privacy, exact: true })).toHaveValue('');
+    await expect(page.getByRole('textbox', { name: noticeText, exact: true })).toHaveAttribute('lang', locale);
   }
   await page.goto('/reset-password?lang=fr&token=synthetic');
   await expect(page.getByRole('heading', { name: 'Choisir un nouveau mot de passe' })).toBeVisible();
