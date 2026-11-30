@@ -186,3 +186,32 @@
 .motivationsboost-landing .pricing .button[disabled] { opacity: .8; cursor: default; }
 .motivationsboost-landing .hero h1.released-hero-title{font-size:clamp(2rem,4.1vw,4.1rem);line-height:1.1;overflow-wrap:anywhere;text-wrap:balance}
 .motivationsboost-landing .released-hero-slogan{color:var(--teal);font-size:.95rem;margin:1rem 0 0}
+.motivationsboost-landing .hero .eyebrow{text-wrap:balance}
+.motivationsboost-landing .hero-credit-assurance{display:flex;flex-wrap:wrap;gap:.4rem .85rem;margin:.85rem 0 .25rem;padding:0;list-style:none;color:var(--petrol);font-size:.9rem;font-weight:650}
+.motivationsboost-landing .hero-credit-assurance li:first-child{color:var(--teal);font-weight:800}
+.motivationsboost-landing .hero-credit-eligibility{margin:0;color:var(--muted);font-size:.85rem}
+.motivationsboost-landing .career-journey{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin:1.75rem 0 0;padding-left:1.25rem}
+.motivationsboost-landing .career-journey li{padding:.85rem;border-top:2px solid #7d9c8b}
+.motivationsboost-landing .career-journey li::marker{color:var(--teal);font-weight:750}
+.motivationsboost-landing .career-journey p{margin:0}
+.motivationsboost-landing .career-screens{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.4rem}
+.motivationsboost-landing .career-screens a{display:block;border:1px solid var(--rule);border-radius:10px;background:white;overflow:hidden}
+.motivationsboost-landing .career-screens img{display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:cover;object-position:top}
+.motivationsboost-landing .career-screens [data-screen="job-search"] img{object-fit:contain}
+.motivationsboost-landing .career-screens [data-screen="job-analysis"] img,
+.motivationsboost-landing .career-screens [data-screen="cv-studio"] img,
+.motivationsboost-landing .career-screens [data-screen="applications"] img{object-position:bottom}
+.motivationsboost-landing .career-screens figcaption{color:var(--petrol);font-weight:700}
+.motivationsboost-landing .career-dialogues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem;align-items:start}
+.motivationsboost-landing .career-dialogues ol{display:grid;gap:.7rem;margin:0;padding:0;list-style:none}
+.motivationsboost-landing .career-dialogues li{border:1px solid var(--rule);border-radius:10px;padding:1rem;background:white}
+.motivationsboost-landing .career-dialogues li:nth-child(even){background:#e4ede5}
+.motivationsboost-landing .career-dialogues p{margin:.25rem 0 0}
+@media(max-width:1000px){
+  .motivationsboost-landing .career-screens,.motivationsboost-landing .career-journey{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px){
+  .motivationsboost-landing .career-screens,.motivationsboost-landing .career-dialogues,.motivationsboost-landing .career-journey{grid-template-columns:1fr}
+  .motivationsboost-landing .career-journey li{padding:.55rem 0 .55rem .45rem}
+  .motivationsboost-landing .hero-credit-assurance{font-size:.875rem;gap:.25rem .65rem}
+}

@@ -11,20 +11,20 @@ const automatic = { de: 'Gerätesprache', en: 'Device language', fr: 'Langue de 
 type Settings = { locale: ProductLocale; override: ProductLocale | ''; setOverride: (value: ProductLocale | '') => void };
 const LocaleContext = createContext<Settings>({ locale: 'de', override: '', setOverride: () => {} });
 
-export function ProductLanguageProvider({ children }: { children: ReactNode }) {
+export function ProductLanguageProvider({ children, initialLocale }: { children: ReactNode; initialLocale?: ProductLocale }) {
   const pathname = usePathname();
   const [system, setSystem] = useState<ProductLocale>('de');
-  const [override, setOverride] = useState<ProductLocale | ''>('');
+  const [override, setOverride] = useState<ProductLocale | ''>(initialLocale ?? '');
   useEffect(() => {
     const update = () => setSystem(preferredProductLocale(navigator.languages?.length ? navigator.languages : [navigator.language]));
     update();
     try {
       const stored = localStorage.getItem(storedKey) ?? '';
-      if (isProductLocale(stored)) setOverride(stored);
+      if (!initialLocale && isProductLocale(stored)) setOverride(stored);
     } catch { /* Automatic selection remains available without local storage. */ }
     window.addEventListener('languagechange', update);
     return () => window.removeEventListener('languagechange', update);
-  }, []);
+  }, [initialLocale]);
   useEffect(() => {
     const routeLocale = pathname?.slice(1);
     document.documentElement.lang = routeLocale && isProductLocale(routeLocale) ? routeLocale : override || system;

@@ -2,6 +2,8 @@ import { redirect } from 'next/navigation';
 import { ApplicationWorkspace } from '../beta/application-workspace';
 import { billingWorkspacePath } from '@/lib/workspace-routes';
 import { LegacyBillingLink } from './legacy-billing-link';
+import { ProductLanguageProvider } from '@/components/product-language';
+import { isProductLocale } from '@/lib/product-locale';
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -17,8 +19,12 @@ export default async function AppPage({ searchParams }: { searchParams: Promise<
     redirect(billingWorkspacePath + '?' + query.toString());
   }
 
+  const initialSignup = params.start === 'signup';
+  const workspace = <ApplicationWorkspace initialSignup={initialSignup} />;
   return <>
     <LegacyBillingLink />
-    <ApplicationWorkspace />
+    {initialSignup && typeof params.lang === 'string' && isProductLocale(params.lang)
+      ? <ProductLanguageProvider initialLocale={params.lang}>{workspace}</ProductLanguageProvider>
+      : workspace}
   </>;
 }

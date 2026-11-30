@@ -12,7 +12,9 @@ const navigationCopy = {
   it: ['Menu', 'Navigazione principale', 'Funzioni', 'Come funziona', 'I vantaggi', 'Privacy', 'Prezzi', 'Accedi', 'Prova gratis'],
 } as const;
 
-export function LandingNavigation({ showGuides = true, fixedLocale }: { showGuides?: boolean; fixedLocale?: ProductLocale }) {
+export function LandingNavigation({ showGuides = true, showCareerJourney = false, fixedLocale, signupHref = '/app' }: {
+  showGuides?: boolean; showCareerJourney?: boolean; fixedLocale?: ProductLocale; signupHref?: string;
+}) {
   const preferredLocale = useProductLanguage();
   const locale = fixedLocale ?? preferredLocale;
   const copy = navigationCopy[locale];
@@ -38,15 +40,15 @@ export function LandingNavigation({ showGuides = true, fixedLocale }: { showGuid
           }
         }}>
           <a href="#funktionen">{copy[2]}</a>
-          {showGuides && <><a href="#ablauf">{copy[3]}</a>
-          <a href="#vorteile">{copy[4]}</a></>}
+          {(showGuides || showCareerJourney) && <a href="#ablauf">{copy[3]}</a>}
+          {showGuides && <a href="#vorteile">{copy[4]}</a>}
           <a href="#datenschutz">{copy[5]}</a>
           <a href="#preise">{copy[6]}</a>
         </nav>
         <div className="header-actions">
           {!fixedLocale && <ProductLanguagePicker />}
           <Link className="plain" href="/app">{copy[7]}</Link>
-          <Link className="button button-small" href="/app">{copy[8]}</Link>
+          <Link className="button button-small" href={signupHref}>{copy[8]}</Link>
         </div>
       </div>
     </div>

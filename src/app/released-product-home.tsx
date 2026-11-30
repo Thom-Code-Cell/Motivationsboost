@@ -12,11 +12,19 @@ import { productLocales, type ProductLocale } from '@/lib/product-locale';
 import { weeklyCheckoutCopy } from '@/lib/product-weekly-copy';
 import { releasedLandingCopy } from '@/lib/released-landing-copy';
 import { careerLandingCopy } from '@/lib/career-landing-copy';
+import { careerShowcaseCopy } from '@/lib/career-showcase-copy';
 import { applicationReviewCopy } from '@/lib/application-review-copy';
 import { freeStartCopy } from '@/lib/free-start-copy';
 import { LandingNavigation } from './landing-navigation';
 
 const languageNames = { de: 'Deutsch', en: 'English', fr: 'Français', it: 'Italiano' };
+const screenshots = [
+  ['career-chat', 1029, 869],
+  ['job-search', 1029, 474],
+  ['job-analysis', 1029, 996],
+  ['cv-studio', 1092, 1877],
+  ['applications', 1092, 1175],
+] as const;
 const planCopy = {
   de: { monthly: 'Monatsabo', yearly: 'Jahresabo', credits_small: 'Zusatzpaket klein', credits_large: 'Zusatzpaket gross',
     month: 'pro Monat', year: 'pro Jahr', once: 'einmalig', credits: 'KI-Credits', renew: 'Verlängert sich automatisch.',
@@ -35,6 +43,7 @@ const planCopy = {
 export function ReleasedProductHome({ offers, fixedLocale, career = false }: { offers: PlanId[]; fixedLocale?: ProductLocale; career?: boolean }) {
   const preferredLocale = useProductLanguage();
   const locale = fixedLocale ?? preferredLocale;
+  const signupHref = '/app?start=signup&lang=' + locale;
   const copy = releasedLandingCopy[locale];
   const legal = legalCopy[locale];
   const weekly = weeklyCheckoutCopy[locale];
@@ -46,18 +55,24 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
     ['✎', copy.draft, copy.draftText],
   ];
   const careerCopy = career ? careerLandingCopy[locale] : undefined;
+  const showcase = career ? careerShowcaseCopy[locale] : undefined;
   const review = applicationReviewCopy[locale];
   const free = freeStartCopy[locale];
   return <div id="start" lang={locale} className="motivationsboost-landing">
     <a className="skip" href="#inhalt">{copy.skip}</a>
-    <LandingNavigation showGuides={false} fixedLocale={fixedLocale} />
+    <LandingNavigation showGuides={false} showCareerJourney={career} fixedLocale={fixedLocale} signupHref={signupHref} />
     <main id="inhalt">
       <section className="hero" aria-labelledby="hero-title">
         <div className="wrap hero-inner">
           <div className="hero-copy">
+            {showcase && <p className="eyebrow">{showcase.motto}</p>}
             <h1 id="hero-title" className="released-hero-title">{careerCopy?.title ?? copy.title}</h1>
             <p className="lead">{careerCopy?.lead ?? copy.lead}</p>
-            <div className="actions"><Link className="button" href="/app">{copy.free}</Link></div>
+            <div className="actions"><Link className="button" href={signupHref}>{showcase?.start ?? copy.free}</Link></div>
+            {showcase && <>
+              <ul className="hero-credit-assurance">{showcase.assurances.map(item => <li key={item}>{item}</li>)}</ul>
+              <p className="hero-credit-eligibility">{showcase.eligibility}</p>
+            </>}
             {!careerCopy && <p className="released-hero-slogan">{copy.slogan}</p>}
           </div>
           <figure className="media hero-media" data-slot="hero">
@@ -70,7 +85,7 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
           <ShieldCheck aria-hidden="true" className="mb-3 h-8 w-8 text-emerald-800" />
           <h2 id="human-review-principle" className="max-w-3xl">{review.principle}</h2>
           <p className="mt-3 max-w-2xl">{review.benefit}</p>
-          <div className="actions"><Link className="button outline" href="/app">{copy.free}</Link></div>
+          <div className="actions"><Link className="button outline" href={signupHref}>{copy.free}</Link></div>
         </div>
       </section>
       <section className="section wrap" id="funktionen">
@@ -79,9 +94,48 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
           <span aria-hidden="true">{icon}</span><h3>{title}</h3><p>{body}</p>
         </article>)}
           {careerCopy?.examples.map(([title, body]) => <article key={title}><h3>{title}</h3><p>{body}</p></article>)}
+          {showcase?.modules.map(([title, body]) => <article key={title}><h3>{title}</h3><p>{body}</p></article>)}
           <article><ShieldCheck aria-hidden="true" className="mb-2 h-5 w-5 text-emerald-800" /><h3>{review.feature}</h3><p>{review.benefit}</p></article>
         </div>
       </section>
+      {showcase && <>
+        <section className="section process" id="ablauf" aria-labelledby="career-journey-title">
+          <div className="wrap">
+            <h2 id="career-journey-title">{showcase.journey}</h2>
+            <ol className="career-journey">
+              {showcase.steps.map(([title, body]) => <li key={title}><h3>{title}</h3><p>{body}</p></li>)}
+            </ol>
+          </div>
+        </section>
+        <section className="section wrap" aria-labelledby="career-screens-title">
+          <div className="section-heading"><h2 id="career-screens-title">{showcase.screens}</h2><p>{showcase.examples}</p></div>
+          <div className="career-screens">
+            {screenshots.map(([file, width, height], index) => {
+              const src = '/landing/screens/' + file + '.webp';
+              const title = showcase.screenNames[index];
+              return <figure key={file} data-screen={file}>
+                <a href={src}>
+                  <Image src={src} alt={title} width={width} height={height} sizes="(max-width: 650px) 100vw, (max-width: 1000px) 50vw, 400px" />
+                </a>
+                <figcaption>{title}</figcaption>
+              </figure>;
+            })}
+          </div>
+        </section>
+        <section className="section sand" aria-labelledby="career-dialogue-title">
+          <div className="wrap">
+            <div className="section-heading"><h2 id="career-dialogue-title">{showcase.dialogue}</h2><p>{showcase.dialogueNote}</p></div>
+            <div className="career-dialogues">
+              {showcase.dialogues.map(messages => <ol key={messages[0]}>
+                {messages.map((message, index) => <li key={message}>
+                  <strong>{index % 2 === 0 ? showcase.person : showcase.assistant}</strong>
+                  <p>{message}</p>
+                </li>)}
+              </ol>)}
+            </div>
+          </div>
+        </section>
+      </>}
       <section className="section dark" id="datenschutz">
         <div className="wrap split privacy">
           <figure className="media landscape" data-slot="privacy">
@@ -96,7 +150,7 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
           {offers.length > 0 && <p>{copy.creditsExplanation}</p>}
         </div>
         <div className="pricing">
-          <article><h3>FREE</h3><p className="price"><span>CHF</span> 0.00</p><p>{copy.freeDescription}</p><p>{free.text}</p><Link className="button outline" href="/app">{copy.free}</Link></article>
+          <article><h3>FREE</h3><p className="price"><span>CHF</span> 0.00</p><p>{copy.freeDescription}</p><p>{free.text}</p><Link className="button outline" href={signupHref}>{copy.free}</Link></article>
           {offers.map(id => {
             const plan = PLANS[id];
             const label = id === 'weekly' ? weekly.title : id === 'poweruser' ? plan.label : plans[id];
@@ -122,7 +176,15 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
           <summary className="cursor-pointer font-semibold">{free.question}</summary>
           <p className="mt-2 max-w-2xl">{career ? free.flexibleAnswer : free.answer}</p>
         </details>
+        {showcase?.faq.map(([question, answer]) => <details className="mt-3 rounded-lg border p-4" key={question}>
+          <summary className="cursor-pointer font-semibold">{question}</summary>
+          <p className="mt-2 max-w-2xl">{answer}</p>
+        </details>)}
       </section>
+      {showcase && <section className="section closing" aria-labelledby="career-start-title">
+        <div className="wrap"><h2 id="career-start-title">{showcase.start}</h2><p>{free.text}</p>
+          <Link className="button" href={signupHref}>{showcase.start}</Link></div>
+      </section>}
     </main>
     <footer className="site-footer"><div className="wrap footer-grid">
       <div><a className="brand" href="#start"><span className="brand-icon" aria-hidden="true" />Motivations<span>boost</span></a>

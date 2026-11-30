@@ -77,12 +77,13 @@ function restoredDraft(stored: unknown): {
   };
 }
 
-export function ApplicationWorkspace({ android = false, billing = false, deletionRequested = false, flexibleStarter = false }: {
-  android?: boolean; billing?: boolean; deletionRequested?: boolean; flexibleStarter?: boolean;
+export function ApplicationWorkspace({ android = false, billing = false, deletionRequested = false, flexibleStarter = false, initialSignup = false }: {
+  android?: boolean; billing?: boolean; deletionRequested?: boolean; flexibleStarter?: boolean; initialSignup?: boolean;
 } = {}) {
   return process.env.NEXT_PUBLIC_INTERNAL_TEST_MODE === 'true'
     ? <InternalBetaPage android={android} />
-    : <AuthenticatedBetaPage android={android} billing={billing} deletionRequested={deletionRequested} flexibleStarter={flexibleStarter} />;
+    : <AuthenticatedBetaPage android={android} billing={billing} deletionRequested={deletionRequested}
+      flexibleStarter={flexibleStarter} initialSignup={initialSignup} />;
 }
 
 function InternalBetaPage({ android }: { android: boolean }) {
@@ -100,15 +101,15 @@ function InternalBetaPage({ android }: { android: boolean }) {
       </main>;
 }
 
-function AuthenticatedBetaPage({ android, billing, deletionRequested, flexibleStarter }: {
-  android: boolean; billing: boolean; deletionRequested: boolean; flexibleStarter: boolean;
+function AuthenticatedBetaPage({ android, billing, deletionRequested, flexibleStarter, initialSignup }: {
+  android: boolean; billing: boolean; deletionRequested: boolean; flexibleStarter: boolean; initialSignup: boolean;
 }) {
   const workspacePath = android ? '/android' : '/app';
   const legalRoot = android ? '/android' : '';
   const locale = useProductLanguage();
   const words = authCopy[locale];
   const { data: session, isPending } = auth.useSession();
-  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>(initialSignup ? 'signup' : 'signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -1,4 +1,7 @@
 import { careerLandingCopy } from './career-landing-copy';
+import { careerShowcaseCopy } from './career-showcase-copy';
+import { applicationReviewCopy } from './application-review-copy';
+import { freeStartCopy } from './free-start-copy';
 import { isCareerEconomicsApproved } from './career-economics';
 
 export const productOrigin = 'https://motivationsboost.th-analytica.com';
@@ -31,14 +34,25 @@ export function publicProductMetadata(locale: ProductLocale): Metadata {
 
 export function publicProductSchema(locale: ProductLocale) {
   const home = productOrigin + '/';
+  const localized = productOrigin + productLanguagePaths[locale];
+  const career = careerLandingApproved() ? careerShowcaseCopy[locale] : undefined;
   const [, description] = publicSearchCopy(locale);
+  const faq = career && [
+    [applicationReviewCopy[locale].question, applicationReviewCopy[locale].answer],
+    [freeStartCopy[locale].question, freeStartCopy[locale].flexibleAnswer],
+    ...career.faq,
+  ];
   return {
     '@context': 'https://schema.org',
     '@graph': [
       { '@type': 'Organization', '@id': 'https://th-analytica.com/#organization', name: 'TH Analytica', url: 'https://th-analytica.com/' },
       { '@type': 'WebSite', '@id': home + '#website', name: 'Motivationsboost', url: home, publisher: { '@id': 'https://th-analytica.com/#organization' }, inLanguage: Object.keys(productLanguagePaths) },
-      { '@type': 'SoftwareApplication', '@id': home + '#app', name: 'Motivationsboost', url: home, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Web browser', inLanguage: Object.keys(productLanguagePaths), publisher: { '@id': 'https://th-analytica.com/#organization' }, offers: { '@type': 'Offer', price: 0, priceCurrency: 'CHF', url: home } },
-      { '@type': 'WebPage', '@id': productOrigin + productLanguagePaths[locale] + '#webpage', url: productOrigin + productLanguagePaths[locale], inLanguage: locale, isPartOf: { '@id': home + '#website' }, mainEntity: { '@id': home + '#app' } },
+      { '@type': 'SoftwareApplication', '@id': home + '#app', name: 'Motivationsboost', url: home, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Web browser', inLanguage: Object.keys(productLanguagePaths), publisher: { '@id': 'https://th-analytica.com/#organization' },
+        ...(career ? { featureList: [...career.screenNames, ...career.modules.map(([name]) => name), applicationReviewCopy[locale].feature] } : {}),
+        offers: { '@type': 'Offer', price: 0, priceCurrency: 'CHF', url: home } },
+      { '@type': 'WebPage', '@id': localized + '#webpage', url: localized, inLanguage: locale, isPartOf: { '@id': home + '#website' }, mainEntity: { '@id': home + '#app' } },
+      ...(faq ? [{ '@type': 'FAQPage', '@id': localized + '#application-review-faq', inLanguage: locale,
+        mainEntity: faq.map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })) }] : []),
     ],
   };
 }
