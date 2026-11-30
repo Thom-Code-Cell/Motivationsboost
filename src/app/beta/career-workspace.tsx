@@ -1,9 +1,14 @@
 'use client';
 
+import { BackgroundRadar } from './background-radar';
+import { CareerPlan, CareerTraining } from './career-training';
+import { TrainingSearch } from './training-search';
+import { CareerVoice } from './career-voice';
+import { LinkedInReview } from './linkedin-review';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { careerActionCredits, detailedCareerChatCredits, rankCareerJobs, starterCareerActionCredits, swissSearchCities, type JobRadius, type CareerDossier, type CareerJob } from '@/lib/career-assistant';
 import { billingWorkspacePath } from '@/lib/workspace-routes';
-import { addCareerConversation, careerChatHistory, careerChatTopics, careerMemoryKey, careerMessageSchema, careerProfileFields, emptyCareerMemory, jobRadarFrequencies, readCareerMemory, selectCareerSummaries, type CareerChatTopic, type CareerMemory } from '@/lib/career-memory';
+import { addCareerConversation, careerChatHistory, careerChatTopics, careerMemoryKey, careerMessageSchema, careerProfileFields, emptyCareerMemory, jobRadarFrequencies, readCareerMemory, selectCareerEvidence, selectCareerSummaries, type CareerChatTopic, type CareerMemory } from '@/lib/career-memory';
 import { careerWorkspaceCopy } from '@/lib/career-workspace-copy';
 import { letterDraftInput, type LetterDraftInput } from '@/lib/letter-draft';
 import { letterReviewCopy, letterStyleHints } from '@/lib/letter-style-review';
@@ -102,6 +107,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
   const [chatConsent, setChatConsent] = useState(false);
   const [dossierConsent, setDossierConsent] = useState(false);
   const [detailedChat, setDetailedChat] = useState(false);
+  const [includeEvidence, setIncludeEvidence] = useState(false);
   const [includeSummaries, setIncludeSummaries] = useState(false);
   const [includeHistory, setIncludeHistory] = useState(false);
   const [includeProfile, setIncludeProfile] = useState(false);
@@ -117,6 +123,8 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
   const availableBalance = useStarter ? starterBalance : balance;
   const detailed = detailedChat && paidPass && paidExpansion;
   const summaries = selectCareerSummaries(memory, draft, detailed);
+  const selectedEvidence = selectCareerEvidence((values.evidence ?? []).filter(item =>
+    ['qualification', 'experience', 'confirmedSkill', 'transferableSkill'].includes(item.kind)), draft, detailed);
   const chatCost = detailed ? detailedCareerChatCredits : useStarter ? starterCareerActionCredits.chat : careerActionCredits.chat;
   const canChat = paidPass || (useStarter && starterBalance >= chatCost);
   const canUseAdvanced = useStarter || paidExpansion;
@@ -210,6 +218,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
         setChatConsent(false);
         setIncludeHistory(false);
         setIncludeSummaries(false);
+        setIncludeEvidence(false);
         setDetailedChat(false);
         setIncludeProfile(false);
         setIncludeStyle(false);
@@ -269,7 +278,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify({ action, language: chat ? language : documentLanguage, consent, creditCost: cost,
-          ...(chat ? { topic: canUseAdvanced ? topic : 'general', starter: useStarter || undefined, detailed: detailed || undefined, history, summaries: includeSummaries ? summaries : undefined, profile: includeProfile ? memory?.profile : undefined,
+          ...(chat ? { topic: canUseAdvanced ? topic : 'general', starter: useStarter || undefined, detailed: detailed || undefined, history, documentEvidence: includeEvidence ? selectedEvidence : undefined, summaries: includeSummaries ? summaries : undefined, profile: includeProfile ? memory?.profile : undefined,
             writingPreference: includeStyle ? memory?.style : undefined } : { application: dossierInput.data }) }),
       });
       if (!response.ok) throw new Error();
@@ -382,19 +391,23 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
           {copy.detailed}
         </label>}
         <label className="block">{copy.question}<textarea className={inputClass} rows={3} maxLength={2400} value={draft} onChange={event => { setDraft(event.target.value); setChatConsent(false); }} /></label>
+        <CareerVoice locale={language} text={messages.findLast(item => item.role === 'assistant')?.text ?? ''}
+          onDictate={text => { setDraft(current => [current, text].filter(Boolean).join(' ').slice(0, 2400)); setChatConsent(false); }} />
         {[
           { label: copy.history, checked: includeHistory, change: setIncludeHistory, available: messages.length > 0 },
+          { label: copy.includeEvidence, checked: includeEvidence, change: setIncludeEvidence, available: selectedEvidence.length > 0 },
           { label: copy.includeSummaries, checked: includeSummaries, change: setIncludeSummaries, available: summaries.length > 0 },
           { label: copy.includeProfile, checked: includeProfile, change: setIncludeProfile, available: Object.values(memory?.profile ?? {}).some(Boolean) },
           { label: copy.includeStyle, checked: includeStyle, change: setIncludeStyle, available: Boolean(memory?.style) },
         ].filter(option => option.available).map(option => <label key={option.label} className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={option.checked} onChange={event => { option.change(event.target.checked); setChatConsent(false); }} />{option.label}
         </label>)}
-        {(includeHistory || (includeSummaries && summaries.length > 0)) && <details className="rounded border p-2 text-sm">
+        {(includeHistory || (includeEvidence && selectedEvidence.length > 0) || (includeSummaries && summaries.length > 0)) && <details className="rounded border p-2 text-sm">
           <summary className="cursor-pointer">{copy.selectedContext}</summary>
           <ul className="mt-2 space-y-1 break-words">
             {includeHistory && careerChatHistory(messages, draft, true, detailed).slice(0, -1).map((item, index) =>
               <li key={index}>{item.text}</li>)}
+            {includeEvidence && selectedEvidence.map(item => <li key={item.kind + item.text}>{item.text}</li>)}
             {includeSummaries && summaries.map(item => <li key={item}>{item}</li>)}
           </ul>
         </details>}
@@ -404,6 +417,14 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
         </button>
       </fieldset>}
     </div>
+    <CareerTraining key={'interview:' + userId} locale={language} vacancy={values.job}
+      onDraft={(nextTopic, text) => { setDraft(text); setTopic(nextTopic); setChatConsent(false); }} />
+    {memory && <CareerPlan key={'plan:' + userId} locale={language} savedPlan={memory.plan} defaultGoal={profile.goals}
+      onSave={plan => saveMemory(current => ({ ...current, plan }))}
+      onDraft={(nextTopic, text) => { setDraft(text); setTopic(nextTopic); setChatConsent(false); }} />}
+    {process.env.NEXT_PUBLIC_MOTIVATIONS_BACKGROUND_RADAR_ENABLED === 'true' && <BackgroundRadar language={language} />}
+    <TrainingSearch language={language} />
+    <LinkedInReview language={language} onDraft={text => { setDraft(text); setTopic('linkedin'); setChatConsent(false); }} />
     <details className="space-y-3 border-y py-3">
       <summary className="cursor-pointer font-semibold">{copy.profile}</summary>
       <p className="text-sm">{copy.local}</p>

@@ -10,6 +10,7 @@ import { legalCopy } from '@/lib/legal-translations';
 import { productDraftCopy } from '@/lib/product-draft-copy';
 import { isProductLocale, productLanguageHeader, productLocales, type ProductLocale } from '@/lib/product-locale';
 import { LocalDocuments } from './local-documents';
+import { CvStudio } from './cv-studio';
 import { CareerWorkspace } from './career-workspace';
 import { JobPostingImport } from './job-posting-import';
 import { WorkspaceBackup } from './workspace-backup';
@@ -457,7 +458,7 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       </select>
     </label>
     {internal && draftReady && <ApplicationReviewSettings {...reviewEditor} />}
-    {!internal && draftReady && <CareerWorkspace key={user.id} userId={user.id} language={language}
+    {!internal && draftReady && <CareerWorkspace key={'career:' + user.id} userId={user.id} language={language}
       documentLanguage={documentLanguage} reviewNotice={reviewNotice} onReviewChange={setReviewNotice}
       profileSettings={<ApplicationReviewSettings {...reviewEditor} />}
       values={{ ...values, evidence: evidence.filter(item => item.text.trim()) }} paidPass={quote?.paidPass === true} balance={quote?.paidBalance ?? 0}
@@ -467,6 +468,8 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
         setValues(current => ({ ...current, job }));
         document.getElementById('application-job')?.focus();
       }} onSpend={() => setQuoteVersion(version => version + 1)} />}
+    {!internal && draftReady && <CvStudio key={'cv:' + user.id} language={language} documentLanguage={documentLanguage}
+      cvText={values.cv} vacancy={values.job} notice={reviewNotice} onUse={cv => setValues(current => ({ ...current, cv }))} />}
     <Applications userId={user.id} internal={internal} />
     <LocalDocuments userId={user.id} onUseEvidence={item => {
       if (evidence.length >= 12 || evidence.some(current => current.text === item.text)) return false;

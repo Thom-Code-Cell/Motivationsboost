@@ -26,6 +26,10 @@ export const careerMemorySchema = z.object({
   region: z.string().max(200),
   style: z.string().max(800),
   messages: z.array(careerMessageSchema).max(40),
+  plan: z.object({
+    goal: z.string().max(600),
+    steps: z.array(z.object({ text: z.string().max(450), done: z.boolean() }).strict()).length(4),
+  }).strict().optional(),
   summaries: z.array(z.string().trim().min(1).max(360)).max(100).optional(),
   radar: z.object({
     frequency: z.enum(jobRadarFrequencies),
@@ -94,4 +98,11 @@ export function selectCareerSummaries(memory: CareerMemory | undefined, question
     .filter(item => item.value > 0)
     .sort((a, b) => b.value - a.value || b.index - a.index)
     .slice(0, detailed ? 5 : 3).map(item => item.text);
+}
+
+export function selectCareerEvidence<T extends { text: string }>(items: T[], question: string, detailed = false): T[] {
+  const query = relevanceTerms(question);
+  return items.filter(item => item.text.trim()).map((item, index) => ({ item, index, value: score(item.text, query) }))
+    .sort((a, b) => b.value - a.value || a.index - b.index)
+    .slice(0, detailed ? 5 : 3).map(entry => ({ ...entry.item, text: entry.item.text.trim().slice(0, 480) }));
 }

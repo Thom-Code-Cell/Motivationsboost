@@ -42,12 +42,16 @@ Das Jahr mit vollständigem Verbrauch, PLUS mit vollständigem Verbrauch, hohe F
 
 Die [Mess- und Abnahmedokumentation](./MOTIVATIONSBOOST-2-MEASUREMENT.md) beschreibt die Einwilligung für öffentliche Seiten, aggregierte Produktkennzahlen, den Admin-Zugriff, die Margenwarnung und die Voraussetzungen für die produktive Messung.
 
+## Weiterentwickelte Fachmodule
+
+Der spätere [Fachmodulbericht](./MOTIVATIONSBOOST-2-FACHMODULE.md) beschreibt den Ausbau der Stellenquellen, des Gesprächskontexts und der Dokumentanalyse, die Lebenslauf- und LinkedIn-Werkzeuge, Interviewtraining, Planung, Weiterbildung, lokale Sprache und den Hintergrund-Radar. Er ersetzt die früheren Detailaussagen über deren Entwicklungsstand. Die produktive Verfügbarkeit wird je Release separat nachgewiesen.
+
 ## Nachweise und verbleibende Abnahme
 
 - **Quellen live erreichbar:** Vier öffentliche Greenhouse-Feeds antworteten am 30. November 2026. Die Antworten enthielten 41, 131, 9 und 893 veröffentlichte Einträge für Proton, On, Scandit und Databricks. Diese Prüfung erfasst die Anbieterendpunkte. Sie belegt keine OpenAI-Werkzeugausführung mit dem Produktionskonto. [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html)
 - **Produktionsreferenz:** Die öffentliche Domain wurde vor Umsetzung dem Commit `ddd1527` zugeordnet. /android und das Android-Manifest sind erreichbar. Die öffentliche Asset-Links-Antwort enthielt eine leere Liste. Signierung, Google Play und ein physisches Android-Gerät sind offen.
 - **Datenschutztext zur Freigabe:** Der Karrierebereich speichert Profil, Chatverlauf und Job-Radar pro Browserkonto. Ein beauftragter KI-Chat übermittelt die aktuelle Nachricht und die ausgewählten Textfelder. Zeitpunkt, Aufbewahrung beim Anbieter, Rechtsgrundlage und Betreiberzusagen müssen vor einer öffentlichen Freigabe mit den tatsächlichen Vertrags- und Betriebsdaten abgeglichen werden.
-- **Funktional noch offen:** Beleggebundene Extraktion mit Widerspruchsprüfung, geografische Radius- und breitere Portalsuche, strukturierte professionelle CV-Vorlagen, dedizierte CV-Änderungsvorschläge mit einzelnem Annehmen und Ablehnen, LinkedIn-Datenexportanalyse, aktuelle Weiterbildungssuche und Sprachmodus.
-- **Betrieblich noch offen:** Server-Radar bei geschlossenem Browser, Push und E-Mail, Dokumentenzuordnung und Bewerbungsanalysen, endgültige Rechtstexte, öffentliche Anwendungsseiten, Suchindexierung nach Freigabe, Provider- und Marginabnahme, Release und anschliessende Aktualisierung der Referenz auf TH Analytica.
+- **Funktional weiterhin begrenzt:** Breite Schweizer Portal- und Weiterbildungsabdeckung, semantische Widerspruchsprüfung für alle Dokumenttypen, herstellerspezifische ATS-Erkennung und Sprachunterstützung auf Geräten ohne lokale Funktionen.
+- **Betrieblich noch offen:** Provider-Abnahme des Radar-Zeitplans und der E-Mail-Zustellung, Push, Dokumentenzuordnung und Bewerbungsanalysen, endgültige Rechtstexte, öffentliche Anwendungsseiten, Suchindexierung nach Freigabe, Provider- und Marginabnahme, Release und anschliessende Aktualisierung der Referenz auf TH Analytica.
 
 Den Ausgangsstand dokumentiert der [Soll-Ist-Abgleich](./MOTIVATIONSBOOST-2-AUDIT.md).

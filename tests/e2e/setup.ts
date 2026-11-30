@@ -35,6 +35,7 @@ export default async function setup() {
       '017_free_start_credits.sql',
       '018_free_credit_debits.sql',
       '019_product_telemetry.sql',
+      '020_career_radar.sql',
     ]) {
       const migration = await readFile(`migrations/${file}`, 'utf8');
       await database.query(migration);

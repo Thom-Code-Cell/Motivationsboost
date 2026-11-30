@@ -16,6 +16,8 @@ import { POST } from '@/app/api/v2/career/route';
 import { PaidPassRequired } from '@/lib/server/ai-credits';
 import { attributablePayout } from '@/lib/server/payrexx-ai-revenue';
 import { letterStyleHints } from '@/lib/letter-style-review';
+import { PLANS } from '@/lib/plans';
+import { approvedTextModel, commercialTextModel } from '@/lib/ai-spend';
 import { gradeCareerMatch } from '@/lib/career-match';
 
 const application = {
@@ -120,6 +122,36 @@ it('blocks an unapproved paid expansion before reservation and identifies a FREE
     usage: { input_tokens: 600, output_tokens: 60 } }));
   expect((await POST(request({ ...match, starter: true, creditCost: 3 }))).status).toBe(200);
   expect(mocks.reserve.mock.calls[0][3]).toMatchObject({ starterOnly: true, feature: 'match', credits: 3 });
+});
+
+it('retains standard FREE context limits and chooses the approved in-depth model only after reserving six credits', async () => {
+  const history = Array.from({ length: 9 }, (_, index) => ({ role: index === 8 ? 'user' : 'assistant', text: 'Relevanter Kontext '.repeat(30) }));
+  const chat = { action: 'chat', language: 'de', consent: true, topic: 'general', history,
+    summaries: ['Früheres Ziel: Karrierewechsel.'], documentEvidence: [{ kind: 'qualification', text: 'Diplom als Betriebswirtin' }] };
+  expect((await POST(request({ ...chat, detailed: true, starter: true, creditCost: 6 }))).status).toBe(409);
+  expect((await POST(request({ ...chat, detailed: true, creditCost: 6 }))).status).toBe(503);
+  expect(mocks.reserve).not.toHaveBeenCalled();
+  mocks.provider.mockResolvedValueOnce(Response.json({ status: 'completed', output_text: 'Standard', usage: { input_tokens: 600, output_tokens: 30 } }));
+  expect((await POST(request({ ...chat, starter: true, creditCost: 1 }))).status).toBe(200);
+  expect(mocks.provider.mock.calls[0][1]).toMatchObject({ model: commercialTextModel, max_output_tokens: 740, store: false });
+  expect(mocks.reserve.mock.calls[0][2]).toBeLessThanOrEqual(10_000);
+  expect(JSON.parse(mocks.provider.mock.calls[0][1].input).history).toHaveLength(5);
+
+  const costs = { vatBps: 810, paymentFeeMicros: 100_000, fxRiskMicros: 30_000, searchMicros: 0,
+    automationMicros: 0, infrastructureMicros: 10_000, failureMicros: 0, acquisitionMicros: 0 };
+  vi.stubEnv('MOTIVATIONS_CAREER_ECONOMICS_APPROVAL', JSON.stringify({ sourceReference: 'synthetic-only',
+    approvedUntil: new Date(Date.now() + 360000).toISOString(), freeAccounts: 2, freeAdditionalCostMicrosPerAccount: 10_000,
+    costs: Object.fromEntries(Object.keys(PLANS).map(plan => [plan, costs])),
+    volumes: Object.fromEntries(Object.keys(PLANS).map(plan => [plan, 1])) }));
+  const reply = 'Eine detaillierte, kostenbegrenzte Antwort. '.repeat(85).trim();
+  mocks.provider.mockResolvedValueOnce(Response.json({ status: 'completed', output_text: reply, usage: { input_tokens: 2000, output_tokens: 1200 } }));
+  const detailed = await POST(request({ ...chat, detailed: true, creditCost: 6 }));
+  expect(detailed.status).toBe(200);
+  expect((await detailed.json()).reply).toBe(reply);
+  expect(mocks.provider.mock.calls[1][1]).toMatchObject({ model: approvedTextModel, max_output_tokens: 1300, store: false });
+  expect(JSON.parse(mocks.provider.mock.calls[1][1].input).history).toHaveLength(9);
+  expect(mocks.reserve.mock.calls[1][3]).toMatchObject({ credits: 6, requiresPaidPass: true, starterOnly: false });
+  expect(mocks.reserve.mock.calls[1][2]).toBeLessThanOrEqual(60_000);
 });
 
 it('scores only requirements quoted from the vacancy and downgrades fabricated evidence', () => {

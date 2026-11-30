@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/payrexx/subscription/renewal", "schedule": "7 * * * *" }
+    { "path": "/api/payrexx/subscription/renewal", "schedule": "7 * * * *" },
+    { "path": "/api/ops/job-radar", "schedule": "17 * * * *" }
   ]
 }

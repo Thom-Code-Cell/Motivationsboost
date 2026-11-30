@@ -39,7 +39,9 @@ test('applications and billing are separate pages and old payment links still wo
     offers: [{ plan: 'monthly', termsVersion: 'synthetic-terms' }],
   } }));
 
+  const sessionCheck = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/get-session');
   await page.goto('/app/tarife');
+  expect((await sessionCheck).ok()).toBe(true);
   await expect(page.getByRole('button', { name: 'Anmelden', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Wochenpass' })).toHaveCount(0);
 
@@ -311,6 +313,50 @@ test('FREE review settings persist and export a visible notice to selected docum
   await emailSettings.getByRole('checkbox', { name: 'Hinweis zur menschlichen Prüfung hinzufügen' }).uncheck();
   await expect(activation).not.toBeChecked();
   await expect(page.getByText('Vorschau des angehängten Hinweises')).toHaveCount(0);
+});
+
+test('reviews local documents and LinkedIn data, builds a CV and saves a career plan', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'The module flow is also covered by responsive inspect at a narrow viewport.');
+  await page.setViewportSize({ width: 768, height: 900 });
+  await createAccount(page);
+  const files = page.getByLabel('Datei lokal hinzufügen');
+  await files.setInputFiles({ name: 'cv.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('Berufserfahrung\n2019–2022 Serviceleitung Muster AG') });
+  await page.getByRole('combobox', { name: 'Kategorie', exact: true }).selectOption('Arbeitszeugnis');
+  await files.setInputFiles({ name: 'zeugnis.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('Berufserfahrung\n2020–2022 Serviceleitung Muster AG') });
+  await page.getByText('Unterlagen strukturiert auswerten', { exact: true }).click();
+  await page.getByRole('button', { name: 'Lesbare Unterlagen auswerten' }).click();
+  await expect(page.getByRole('heading', { name: 'Abweichende Zeitangaben prüfen' })).toBeVisible();
+
+  const cv = page.locator('details').filter({ has: page.getByText('Lebenslauf und ATS-Prüfung', { exact: true }) });
+  await cv.getByText('Lebenslauf und ATS-Prüfung', { exact: true }).click();
+  await cv.getByRole('textbox', { name: 'Name', exact: true }).fill('Alex Test');
+  await cv.getByRole('textbox', { name: 'Berufserfahrung', exact: true }).fill('Fiktive Serviceleitung');
+  const file = page.waitForEvent('download');
+  await cv.getByRole('button', { name: 'Lebenslauf exportieren · Word' }).click();
+  const output = await JSZip.loadAsync(await readFile((await (await file).path())!));
+  const xml = await output.file('word/document.xml')!.async('string');
+  expect(xml).toContain('Alex Test');
+  expect(xml).toContain('Fiktive Serviceleitung');
+
+  const data = new JSZip();
+  data.file('Profile.csv', 'Headline,Summary\nProjektleitung,Umsetzung im Testlabor');
+  data.file('Positions.csv', 'Company Name,Title,Description\nTest AG,Projektleitung,Ein Projekt umgesetzt');
+  data.file('Connections.csv', 'First Name,Email Address\nPRIVATE,hidden@example.test');
+  await page.getByText('LinkedIn-Profil prüfen', { exact: true }).click();
+  await page.getByLabel('LinkedIn-Datenexport (ZIP)').setInputFiles({ name: 'LinkedIn.zip', mimeType: 'application/zip', buffer: await data.generateAsync({ type: 'nodebuffer' }) });
+  await expect(page.getByText('Umsetzung im Testlabor', { exact: true })).toBeVisible();
+  await expect(page.getByText('hidden@example.test')).toHaveCount(0);
+
+  await page.getByText('Persönlicher Karriereplan', { exact: true }).click();
+  await page.getByRole('textbox', { name: 'Berufliches Ziel', exact: true }).fill('Projektleitung in der Industrie');
+  await page.getByRole('button', { name: 'Karriereplan lokal speichern' }).click();
+  await expect(page.getByText('Karriereplan gespeichert', { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByText('Persönlicher Karriereplan', { exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Berufliches Ziel', exact: true })).toHaveValue('Projektleitung in der Industrie');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
 });
 
 test('legal pages render without horizontal overflow', async ({ page }) => {
@@ -610,7 +656,7 @@ test('Android workspace imports a vacancy, completes the dossier and downloads s
   await expect(page.getByLabel('Sprache der Bewerbungsunterlagen')).toHaveValue('fr');
   await expect(page.getByText(/Welche Handlung hat dir/)).toBeVisible();
   await page.getByLabel(/Deine Frage oder dein Text/).fill('Ich habe eine Liste erstellt. Wie formuliere ich das?');
-  await page.getByRole('checkbox', { name: /Bis zu vier letzte Chatnachrichten/ }).check();
+  await page.getByRole('checkbox', { name: /Passende und letzte Chatnachrichten/ }).check();
   await consent.check();
   await page.getByRole('button', { name: /Senden.*2 Credits/ }).click();
   await expect(page.getByText(/Ich habe eine Liste erstellt/)).toBeVisible();
