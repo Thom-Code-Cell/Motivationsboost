@@ -468,7 +468,11 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
         document.getElementById('application-job')?.focus();
       }} onSpend={() => setQuoteVersion(version => version + 1)} />}
     <Applications userId={user.id} internal={internal} />
-    <LocalDocuments userId={user.id} onUseText={text => {
+    <LocalDocuments userId={user.id} onUseEvidence={item => {
+      if (evidence.length >= 12 || evidence.some(current => current.text === item.text)) return false;
+      setEvidence([...evidence, item]);
+      return true;
+    }} onUseText={text => {
       const next = [values.cv.trim(), text.trim()].filter(Boolean).join('\n\n');
       if (next.length > 12000) {
         setMessage(copy.textTooLong);

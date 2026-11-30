@@ -14,10 +14,10 @@ export const careerProfileSchema = z.object({
   workPreferences: z.string().max(600),
 }).strict();
 
-export const careerMessageSchema = z.object({
-  role: z.enum(['user', 'assistant']),
-  text: z.string().trim().min(1).max(2400),
-}).strict();
+export const careerMessageSchema = z.discriminatedUnion('role', [
+  z.object({ role: z.literal('user'), text: z.string().trim().min(1).max(2400) }).strict(),
+  z.object({ role: z.literal('assistant'), text: z.string().trim().min(1).max(6800) }).strict(),
+]);
 
 export const careerMemorySchema = z.object({
   version: z.literal(1),
@@ -26,6 +26,7 @@ export const careerMemorySchema = z.object({
   region: z.string().max(200),
   style: z.string().max(800),
   messages: z.array(careerMessageSchema).max(40),
+  summaries: z.array(z.string().trim().min(1).max(360)).max(100).optional(),
   radar: z.object({
     frequency: z.enum(jobRadarFrequencies),
     lastChecked: z.number().int().nonnegative().max(8_640_000_000_000_000).optional(),
@@ -52,9 +53,45 @@ export function careerMemoryKey(userId: string) {
   return 'career:' + userId;
 }
 
-export function careerChatHistory(messages: CareerMemory['messages'], question: string, includeHistory: boolean) {
-  return [
-    ...(includeHistory ? messages.slice(-4).map(message => ({ ...message, text: message.text.slice(0, 700) })) : []),
-    { role: 'user' as const, text: question.trim() },
-  ];
+function relevanceTerms(value: string) {
+  const common = /^(ich|und|der|die|das|mit|ist|für|eine|wie|kann|mein|mich|was|the|and|can|for|what|with|une|les|des|dans|pour|sono|una|con|che)$/i;
+  return new Set((value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+    .filter(word => !common.test(word)));
+}
+
+function score(text: string, query: Set<string>) {
+  return [...relevanceTerms(text)].filter(word => query.has(word)).length;
+}
+
+export function addCareerConversation(memory: CareerMemory, question: CareerMemory['messages'][number], answer: CareerMemory['messages'][number]): CareerMemory {
+  const messages = [...memory.messages, question, answer];
+  const excerpts = messages.slice(0, Math.max(0, messages.length - 40))
+    .filter(message => message.role === 'user')
+    .map(message => message.text.replace(/\s+/g, ' ').trim().slice(0, 360));
+  return { ...memory, messages: messages.slice(-40),
+    summaries: [...new Set([...(memory.summaries ?? []), ...excerpts])].slice(-100) };
+}
+
+export function careerChatHistory(messages: CareerMemory['messages'], question: string, includeHistory: boolean, detailed = false) {
+  const query = relevanceTerms(question);
+  const recentLength = detailed ? 4 : 2;
+  const relevant = messages.slice(0, Math.max(0, messages.length - recentLength))
+    .map((message, index) => ({ index, value: score(message.text, query) }))
+    .filter(item => item.value > 0)
+    .sort((a, b) => b.value - a.value || b.index - a.index)
+    .slice(0, detailed ? 4 : 2);
+  const indices = new Set(relevant.map(item => item.index));
+  const prior = includeHistory ? messages.filter((_, index) =>
+    index >= messages.length - recentLength || indices.has(index)).map(message => ({
+      ...message, text: message.text.slice(0, detailed ? 520 : 430),
+    })) : [];
+  return [...prior, { role: 'user' as const, text: question.trim() }];
+}
+
+export function selectCareerSummaries(memory: CareerMemory | undefined, question: string, detailed = false) {
+  const query = relevanceTerms(question);
+  return (memory?.summaries ?? []).map((text, index) => ({ text, index, value: score(text, query) }))
+    .filter(item => item.value > 0)
+    .sort((a, b) => b.value - a.value || b.index - a.index)
+    .slice(0, detailed ? 5 : 3).map(item => item.text);
 }

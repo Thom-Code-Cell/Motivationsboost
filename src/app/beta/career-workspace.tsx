@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { careerActionCredits, rankCareerJobs, starterCareerActionCredits, type CareerDossier, type CareerJob } from '@/lib/career-assistant';
+import { careerActionCredits, detailedCareerChatCredits, rankCareerJobs, starterCareerActionCredits, swissSearchCities, type JobRadius, type CareerDossier, type CareerJob } from '@/lib/career-assistant';
 import { billingWorkspacePath } from '@/lib/workspace-routes';
-import { careerChatHistory, careerChatTopics, careerMemoryKey, careerMessageSchema, careerProfileFields, emptyCareerMemory, jobRadarFrequencies, readCareerMemory, type CareerChatTopic, type CareerMemory } from '@/lib/career-memory';
+import { addCareerConversation, careerChatHistory, careerChatTopics, careerMemoryKey, careerMessageSchema, careerProfileFields, emptyCareerMemory, jobRadarFrequencies, readCareerMemory, selectCareerSummaries, type CareerChatTopic, type CareerMemory } from '@/lib/career-memory';
 import { careerWorkspaceCopy } from '@/lib/career-workspace-copy';
 import { letterDraftInput, type LetterDraftInput } from '@/lib/letter-draft';
 import { letterReviewCopy, letterStyleHints } from '@/lib/letter-style-review';
@@ -52,11 +52,11 @@ function searchPreferences(profile: CareerMemory['profile']) {
   return [profile.goals, profile.skills, profile.workPreferences].join(' ').trim();
 }
 
-async function fetchJobs(profile: string, preferences: string, region: string): Promise<JobSearch> {
+async function fetchJobs(profile: string, preferences: string, region: string, radius?: JobRadius): Promise<JobSearch> {
   const response = await fetch('/api/v2/career/jobs', { cache: 'no-store' });
   const data = await response.json() as { jobs: CareerJob[]; sources: JobSearch['sources']; omitted?: number };
   if (!response.ok && !Array.isArray(data.sources)) throw new Error('Job search unavailable');
-  return { results: rankCareerJobs(data.jobs, profile, preferences, region), sources: data.sources, omitted: data.omitted ?? 0 };
+  return { results: rankCareerJobs(data.jobs, profile, preferences, region, radius), sources: data.sources, omitted: data.omitted ?? 0 };
 }
 
 export function CareerWorkspace({ userId, language, documentLanguage, reviewNotice, onReviewChange, profileSettings,
@@ -87,6 +87,9 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
   const docLabels = [cvLabel, letterLabel, emailLabel, reviewLabel];
   const [memory, setMemory] = useState<CareerMemory>();
   const [profile, setProfile] = useState(emptyCareerMemory.profile);
+  const [keywords, setKeywords] = useState('');
+  const [searchCity, setSearchCity] = useState<JobRadius['city'] | ''>('');
+  const [searchRadius, setSearchRadius] = useState(30);
   const [region, setRegion] = useState(emptyCareerMemory.region);
   const [style, setStyle] = useState(emptyCareerMemory.style);
   const [radarFrequency, setRadarFrequency] = useState<(typeof jobRadarFrequencies)[number]>('off');
@@ -98,6 +101,8 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
   const [dossier, setDossier] = useState<CareerDossier>();
   const [chatConsent, setChatConsent] = useState(false);
   const [dossierConsent, setDossierConsent] = useState(false);
+  const [detailedChat, setDetailedChat] = useState(false);
+  const [includeSummaries, setIncludeSummaries] = useState(false);
   const [includeHistory, setIncludeHistory] = useState(false);
   const [includeProfile, setIncludeProfile] = useState(false);
   const [includeStyle, setIncludeStyle] = useState(false);
@@ -110,7 +115,9 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
   const messages = memory?.messages ?? [];
   const useStarter = starterReady && !paidPass;
   const availableBalance = useStarter ? starterBalance : balance;
-  const chatCost = useStarter ? starterCareerActionCredits.chat : careerActionCredits.chat;
+  const detailed = detailedChat && paidPass && paidExpansion;
+  const summaries = selectCareerSummaries(memory, draft, detailed);
+  const chatCost = detailed ? detailedCareerChatCredits : useStarter ? starterCareerActionCredits.chat : careerActionCredits.chat;
   const canChat = paidPass || (useStarter && starterBalance >= chatCost);
   const canUseAdvanced = useStarter || paidExpansion;
 
@@ -192,6 +199,8 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
       }) && clear) {
         setProfile(emptyCareerMemory.profile);
         setRegion('');
+        setKeywords('');
+        setSearchCity('');
         setStyle('');
         setRadarFrequency('off');
         lastRadarAttempt.current = undefined;
@@ -200,6 +209,8 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
         setChatJobs(undefined);
         setChatConsent(false);
         setIncludeHistory(false);
+        setIncludeSummaries(false);
+        setDetailedChat(false);
         setIncludeProfile(false);
         setIncludeStyle(false);
       }
@@ -213,7 +224,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
     setError('');
     setJobs(null);
     try {
-      const result = await fetchJobs(cv, preferences, region);
+      const result = await fetchJobs(keywords.trim() ? '' : cv, keywords.trim() || preferences, searchCity ? '' : region, searchCity ? { city: searchCity, km: searchRadius } : undefined);
       setJobs(result);
       if (!result.sources.some(source => source.available)) throw new Error('No employer feed available');
       recordProductEvent('job_search');
@@ -250,7 +261,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
     if (busy || !consent || (chat ? !canChat : !paidPass) || availableBalance < cost ||
         (chat && (!draft.trim() || !memory)) ||
         (action === 'dossier' && !dossierInput.success)) return;
-    const history = careerChatHistory(messages, draft, includeHistory);
+    const history = careerChatHistory(messages, draft, includeHistory, detailed);
     setBusy(true);
     setError('');
     try {
@@ -258,14 +269,14 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify({ action, language: chat ? language : documentLanguage, consent, creditCost: cost,
-          ...(chat ? { topic: canUseAdvanced ? topic : 'general', starter: useStarter || undefined, history, profile: includeProfile ? memory?.profile : undefined,
+          ...(chat ? { topic: canUseAdvanced ? topic : 'general', starter: useStarter || undefined, detailed: detailed || undefined, history, summaries: includeSummaries ? summaries : undefined, profile: includeProfile ? memory?.profile : undefined,
             writingPreference: includeStyle ? memory?.style : undefined } : { application: dossierInput.data }) }),
       });
       if (!response.ok) throw new Error();
       const result = await response.json() as { reply?: string; dossier?: CareerDossier; jobSearch?: JobSearch };
       if (chat && result.reply) {
         const answer = careerMessageSchema.parse({ role: 'assistant', text: result.reply });
-        if (await saveMemory(current => ({ ...current, messages: [...current.messages, history.at(-1)!, answer].slice(-40) }))) {
+        if (await saveMemory(current => addCareerConversation(current, history.at(-1)!, answer))) {
           setDraft('');
           setChatJobs(result.jobSearch);
         }
@@ -366,14 +377,27 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
         {canUseAdvanced && <label className="block">{copy.topic}<select className={inputClass} value={topic} onChange={event => setTopic(event.target.value as CareerChatTopic)}>
           {careerChatTopics.map((item, index) => <option key={item} value={item}>{copy.topics[index]}</option>)}
         </select></label>}
+        {paidPass && paidExpansion && <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={detailed} onChange={event => { setDetailedChat(event.target.checked); setChatConsent(false); }} />
+          {copy.detailed}
+        </label>}
         <label className="block">{copy.question}<textarea className={inputClass} rows={3} maxLength={2400} value={draft} onChange={event => { setDraft(event.target.value); setChatConsent(false); }} /></label>
         {[
           { label: copy.history, checked: includeHistory, change: setIncludeHistory, available: messages.length > 0 },
+          { label: copy.includeSummaries, checked: includeSummaries, change: setIncludeSummaries, available: summaries.length > 0 },
           { label: copy.includeProfile, checked: includeProfile, change: setIncludeProfile, available: Object.values(memory?.profile ?? {}).some(Boolean) },
           { label: copy.includeStyle, checked: includeStyle, change: setIncludeStyle, available: Boolean(memory?.style) },
         ].filter(option => option.available).map(option => <label key={option.label} className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={option.checked} onChange={event => { option.change(event.target.checked); setChatConsent(false); }} />{option.label}
         </label>)}
+        {(includeHistory || (includeSummaries && summaries.length > 0)) && <details className="rounded border p-2 text-sm">
+          <summary className="cursor-pointer">{copy.selectedContext}</summary>
+          <ul className="mt-2 space-y-1 break-words">
+            {includeHistory && careerChatHistory(messages, draft, true, detailed).slice(0, -1).map((item, index) =>
+              <li key={index}>{item.text}</li>)}
+            {includeSummaries && summaries.map(item => <li key={item}>{item}</li>)}
+          </ul>
+        </details>}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={chatConsent} onChange={event => setChatConsent(event.target.checked)} />{copy.consent}</label>
         <button type="button" className={buttonClass} disabled={!draft.trim() || !chatConsent || availableBalance < chatCost} onClick={() => void generate('chat')}>
           {sendLabel} · {chatCost} {chatCost === 1 ? 'Credit' : 'Credits'}
@@ -402,11 +426,34 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
           <button type="button" className={buttonClass} onClick={() => void updateProfile(true)}>{copy.clear}</button>
         </div>
       </fieldset>
+      {!!memory?.summaries?.length && <details className="space-y-2 text-sm">
+        <summary className="cursor-pointer">{copy.savedSummaries} · {memory.summaries.length}</summary>
+        <ul className="max-h-56 list-disc space-y-1 overflow-y-auto pl-5 break-words">{memory.summaries.map(item => <li key={item}>{item}</li>)}</ul>
+        <button type="button" className={buttonClass} disabled={busy}
+          onClick={() => { setChatConsent(false); void saveMemory(current => ({ ...current, summaries: [] })); }}>{copy.clearSummaries}</button>
+      </details>}
       {profileSettings}
     </details>
     {memoryNotice && <p role={memoryNotice === 'storageError' ? 'alert' : 'status'}>{copy[memoryNotice]}</p>}
       <h3 className="font-semibold">{searchHeading}</h3>
-      <button type="button" className={buttonClass} disabled={busy || (!preferences.trim() && !cv.trim() && !region.trim())} onClick={() => void search()}>{searchLabel}</button>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="block sm:col-span-2">{copy.searchKeywords}
+          <input className={inputClass} value={keywords} maxLength={160} onChange={event => setKeywords(event.target.value)} />
+        </label>
+        <label className="block">{copy.radiusCity}<select className={inputClass} value={searchCity} onChange={event => {
+          const value = event.target.value;
+          setSearchCity(Object.hasOwn(swissSearchCities, value) ? value as JobRadius['city'] : '');
+        }}>
+          <option value="">{copy.radiusNone}</option>
+          {Object.keys(swissSearchCities).map(city => <option key={city}>{city}</option>)}
+        </select></label>
+        {searchCity && <label className="block">{copy.radiusDistance}<select className={inputClass} value={searchRadius}
+          onChange={event => setSearchRadius(Number(event.target.value))}>
+          {[10, 20, 30, 50, 100].map(km => <option key={km} value={km}>{km} km</option>)}
+        </select></label>}
+      </div>
+      {searchCity && <p className="text-sm">{copy.radiusExplanation}</p>}
+      <button type="button" className={buttonClass} disabled={busy || (!keywords.trim() && !preferences.trim() && !cv.trim() && !region.trim() && !searchCity)} onClick={() => void search()}>{searchLabel}</button>
       {jobs && renderJobResults(jobs)}
       {jobs && !jobs.results.length && jobs.sources.some(source => source.available) && <p>{noJobs}</p>}
       {canUseAdvanced && (paidPass || (useStarter && starterBalance > 0)) && <CareerMatchPanel language={language}

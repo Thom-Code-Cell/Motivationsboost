@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAppSession } from '@/lib/server/app-session';
 import { publicProductApproved } from '@/lib/public-product';
-import { fetchCareerJob, fetchCareerJobFeeds, isCareerBoard } from '@/lib/server/career-jobs';
+import { fetchCareerJob, fetchCareerJobFeeds, isCareerBoard, validCareerJobId } from '@/lib/server/career-jobs';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 
@@ -16,11 +16,11 @@ export async function GET(request: NextRequest) {
   if (searchParams.has('board') || searchParams.has('id')) {
     const board = searchParams.get('board');
     const id = searchParams.get('id');
-    if (!board || !isCareerBoard(board) || !id || !/^[1-9]\d{0,15}$/.test(id) || !Number.isSafeInteger(Number(id))) {
+    if (!board || !isCareerBoard(board) || !id || !validCareerJobId(board, id)) {
       return new NextResponse(null, { status: 400, headers });
     }
     try {
-      const job = await fetchCareerJob(board, Number(id));
+      const job = await fetchCareerJob(board, id);
       return job ? NextResponse.json({ job }, { headers }) : new NextResponse(null, { status: 404, headers });
     } catch {
       return new NextResponse(null, { status: 502, headers });

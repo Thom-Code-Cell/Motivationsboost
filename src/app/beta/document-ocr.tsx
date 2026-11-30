@@ -5,6 +5,7 @@ import { recordProductEvent } from '@/lib/site-telemetry';
 import { useState } from 'react';
 import { useProductLanguage } from '@/components/product-language';
 import { maximumRecognizedTextLength, ocrLanguages, OcrPageLimit, recognizeDocumentText, type OcrLanguage } from '@/lib/local-ocr';
+import { readLocalTextFile, supportsLocalTextFile } from '@/lib/local-text-file';
 import type { LocalDocument } from '@/lib/local-vault';
 
 const documentLanguage = { de: 'deu', en: 'eng', fr: 'fra', it: 'ita' } as const;
@@ -41,7 +42,8 @@ export function DocumentOcr({ document, onSave, onUse }: {
     setMessage('');
     setProgress(0);
     try {
-      const result = await recognizeDocumentText(document.file, document.name, language ?? documentLanguage[locale], setProgress);
+      const result = supportsLocalTextFile(document.name) ? await readLocalTextFile(document.file, document.name) :
+        await recognizeDocumentText(document.file, document.name, language ?? documentLanguage[locale], setProgress);
       if (result) {
         recordProductEvent('ocr');
         setText(result);
