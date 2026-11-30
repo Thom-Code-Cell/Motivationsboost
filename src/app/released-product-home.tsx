@@ -120,7 +120,7 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
         </details>
         <details className="mt-3 rounded-lg border p-4">
           <summary className="cursor-pointer font-semibold">{free.question}</summary>
-          <p className="mt-2 max-w-2xl">{free.answer}</p>
+          <p className="mt-2 max-w-2xl">{career ? free.flexibleAnswer : free.answer}</p>
         </details>
       </section>
     </main>

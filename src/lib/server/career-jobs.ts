@@ -86,10 +86,13 @@ function normalizeSwissJob(raw: unknown, board: SwissBoard, detail: boolean): Ca
 }
 
 async function boardResponse(board: Board, id?: string) {
-  const root = isGreenhouse(board)
+  const greenhouse = isGreenhouse(board);
+  const root = greenhouse
     ? 'https://boards-api.greenhouse.io/v1/boards/' + board + '/jobs'
     : 'https://api.smartrecruiters.com/v1/companies/' + board + '/postings';
-  const url = root + (id ? '/' + id : isGreenhouse(board) ? '?content=true' : '?country=ch&destination=PUBLIC&limit=100');
+  // This board's full collection exceeds the cache limit. Load its description when the user selects a job.
+  const listQuery = greenhouse ? (board === 'databricks' ? '' : '?content=true') : '?country=ch&destination=PUBLIC&limit=100';
+  const url = root + (id ? '/' + id : listQuery);
   const response = await fetch(url, { next: { revalidate: id ? 300 : 900 }, redirect: 'error', signal: AbortSignal.timeout(6500) });
   if (response.status === 404 && id) return null;
   if (!response.ok) throw new Error('Job board unavailable');

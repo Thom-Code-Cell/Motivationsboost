@@ -77,10 +77,12 @@ function restoredDraft(stored: unknown): {
   };
 }
 
-export function ApplicationWorkspace({ android = false, billing = false, deletionRequested = false }: { android?: boolean; billing?: boolean; deletionRequested?: boolean } = {}) {
+export function ApplicationWorkspace({ android = false, billing = false, deletionRequested = false, flexibleStarter = false }: {
+  android?: boolean; billing?: boolean; deletionRequested?: boolean; flexibleStarter?: boolean;
+} = {}) {
   return process.env.NEXT_PUBLIC_INTERNAL_TEST_MODE === 'true'
     ? <InternalBetaPage android={android} />
-    : <AuthenticatedBetaPage android={android} billing={billing} deletionRequested={deletionRequested} />;
+    : <AuthenticatedBetaPage android={android} billing={billing} deletionRequested={deletionRequested} flexibleStarter={flexibleStarter} />;
 }
 
 function InternalBetaPage({ android }: { android: boolean }) {
@@ -98,7 +100,9 @@ function InternalBetaPage({ android }: { android: boolean }) {
       </main>;
 }
 
-function AuthenticatedBetaPage({ android, billing, deletionRequested }: { android: boolean; billing: boolean; deletionRequested: boolean }) {
+function AuthenticatedBetaPage({ android, billing, deletionRequested, flexibleStarter }: {
+  android: boolean; billing: boolean; deletionRequested: boolean; flexibleStarter: boolean;
+}) {
   const workspacePath = android ? '/android' : '/app';
   const legalRoot = android ? '/android' : '';
   const locale = useProductLanguage();
@@ -161,7 +165,7 @@ function AuthenticatedBetaPage({ android, billing, deletionRequested }: { androi
   const user = session.user;
   const signOut = () => { void auth.signOut(); };
   if (billing) {
-    return <BillingWorkspace key={user.id} user={user} onSignOut={signOut} />;
+    return <BillingWorkspace key={user.id} user={user} onSignOut={signOut} flexibleStarter={flexibleStarter} />;
   }
   return <BetaWorkspace key={user.id}
     user={user}
@@ -200,7 +204,7 @@ function WorkspaceNavigation({ billing = false }: { billing?: boolean }) {
   </nav>;
 }
 
-function BillingWorkspace({ user, onSignOut }: { user: BetaUser; onSignOut: () => void }) {
+function BillingWorkspace({ user, onSignOut, flexibleStarter }: { user: BetaUser; onSignOut: () => void; flexibleStarter: boolean }) {
   const locale = useProductLanguage();
   const copy = productDraftCopy[locale];
   return <main lang={locale} className="mx-auto max-w-3xl space-y-6 px-5 py-10">
@@ -213,7 +217,7 @@ function BillingWorkspace({ user, onSignOut }: { user: BetaUser; onSignOut: () =
         <button className="underline" onClick={onSignOut}>{copy.signOut}</button>
       </div>
     </div>
-    <p className="text-sm">{freeStartCopy[locale].answer}</p>
+    <p className="text-sm">{flexibleStarter ? freeStartCopy[locale].flexibleAnswer : freeStartCopy[locale].answer}</p>
     <WeeklyTestCheckout />
     <SubscriptionCheckout />
   </main>;

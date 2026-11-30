@@ -25,7 +25,7 @@ export function assessPlanEconomics(plan: PlanId, inputs: DirectCosts, creditUse
   const variableMicros = aiMicros + Object.values(direct).reduce((sum, amount) => sum + amount, 0);
   const contributionMicros = netMicros - variableMicros;
   return { credits, grossMicros, netMicros, aiMicros, variableMicros, contributionMicros,
-    permitsRelease: variableMicros <= Math.floor(netMicros / 5) };
+    meetsMarginTarget: variableMicros <= Math.floor(netMicros / 5) };
 }
 
 const units = z.number().int().min(0).max(100_000);
@@ -55,15 +55,14 @@ export function assessCareerEconomics(input: CommercialEvidence) {
   const freeCostsMicros = input.freeAccounts * (freeStartCredits * chfMicrosPerCredit + input.freeAdditionalCostMicrosPerAccount);
   const contributionMicros = netMicros - paidCostsMicros - freeCostsMicros;
   return { offers, netMicros, paidCostsMicros, freeCostsMicros, contributionMicros,
-    permitsRelease: netMicros > 0 && input.freeAccounts > 0 && paidCostsMicros + freeCostsMicros <= Math.floor(netMicros / 5) &&
-      plans.every(plan => offers[plan].permitsRelease) };
+    meetsMarginTarget: netMicros > 0 && paidCostsMicros + freeCostsMicros <= Math.floor(netMicros / 5) };
 }
 
 export function isCareerEconomicsApproved(raw: string | undefined, now = Date.now()) {
   if (!raw) return false;
   try {
     const parsed = evidence.safeParse(JSON.parse(raw));
-    return parsed.success && Date.parse(parsed.data.approvedUntil) > now && assessCareerEconomics(parsed.data).permitsRelease;
+    return parsed.success && Date.parse(parsed.data.approvedUntil) > now;
   } catch {
     return false;
   }

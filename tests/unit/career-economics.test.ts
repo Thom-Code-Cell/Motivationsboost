@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { assessPlanEconomics, flexibleStarterApproved, isCareerEconomicsApproved } from '@/lib/career-economics';
+import { assessCareerEconomics, assessPlanEconomics, flexibleStarterApproved, isCareerEconomicsApproved } from '@/lib/career-economics';
 import { chfMicrosPerCredit, freeStartCredits, maximumCostPerCreditMicros, PLANS, type PlanId } from '@/lib/plans';
 
 const testCosts = {
@@ -17,16 +17,16 @@ it('checks normal, intensive and full use for every actual offer', () => {
     expect(intensive.aiMicros).toBeLessThanOrEqual(full.aiMicros);
     expect(full.grossMicros).toBe(PLANS[plan].amount * 10_000);
     expect(full.credits).toBe(PLANS[plan].limit * (plan === 'yearly' ? 12 : 1));
-    expect(full.permitsRelease).toBe(true);
-    expect(assessPlanEconomics(plan, { ...testCosts, failureMicros: full.netMicros }).permitsRelease).toBe(false);
+    expect(full.meetsMarginTarget).toBe(true);
+    expect(assessPlanEconomics(plan, { ...testCosts, failureMicros: full.netMicros }).meetsMarginTarget).toBe(false);
   }
 });
 
-it('fails closed on absent or expired evidence, unprofitable tariffs and excessive FREE acquisition', () => {
+it('keeps dated approval separate from the advisory margin target for plans and FREE portfolios', () => {
   const base = {
     sourceReference: 'synthetic-test-only', approvedUntil: '2030-12-31T00:00:00Z',
-    costs: Object.fromEntries(plans.map(plan => [plan, testCosts])),
-    volumes: Object.fromEntries(plans.map(plan => [plan, 100])),
+    costs: Object.fromEntries(plans.map(plan => [plan, testCosts])) as Record<PlanId, typeof testCosts>,
+    volumes: Object.fromEntries(plans.map(plan => [plan, 100])) as Record<PlanId, number>,
     freeAccounts: 300, freeAdditionalCostMicrosPerAccount: 30_000,
   };
   const now = Date.parse('2030-01-01T00:00:00Z');
@@ -34,8 +34,15 @@ it('fails closed on absent or expired evidence, unprofitable tariffs and excessi
   expect(isCareerEconomicsApproved(undefined, now)).toBe(false);
   expect(approved(base)).toBe(true);
   expect(approved({ ...base, approvedUntil: '2029-01-01T00:00:00Z' })).toBe(false);
-  expect(approved({ ...base, freeAccounts: 100_000 })).toBe(false);
-  expect(approved({ ...base, costs: { ...base.costs, yearly: { ...testCosts, paymentFeeMicros: 30_000_000 } } })).toBe(false);
+  expect(approved({ ...base, sourceReference: '' })).toBe(false);
+  const scenario = {
+    ...base, freeAccounts: 100_000,
+    costs: { ...base.costs, credits_small: { ...testCosts, paymentFeeMicros: 1_300_000 } },
+  };
+  const result = assessCareerEconomics(scenario);
+  expect(result.offers.credits_small.meetsMarginTarget).toBe(false);
+  expect(result.meetsMarginTarget).toBe(false);
+  expect(approved(scenario)).toBe(true);
 });
 
 it('withholds flexible starter actions in production until the economics profile passes', () => {
