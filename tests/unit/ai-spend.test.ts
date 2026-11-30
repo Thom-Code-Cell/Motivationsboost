@@ -59,7 +59,8 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
     }
     coordinator = new Pool({ connectionString: connection });
     await coordinator.query(`CREATE SCHEMA ${schema}`);
-    mocks.pool = new Pool({ connectionString: connection, options: `-c search_path=${schema}` });
+    // The tiny fixtures measure reservation logic and do not need PostgreSQL JIT compilation.
+    mocks.pool = new Pool({ connectionString: connection, options: `-c search_path=${schema} -c jit=off` });
     await mocks.pool.query('CREATE TABLE "user" (id text PRIMARY KEY, "emailVerified" boolean NOT NULL DEFAULT false, "createdAt" timestamptz NOT NULL DEFAULT now())');
     await mocks.pool.query("INSERT INTO \"user\" (id) VALUES ('synthetic-1'), ('synthetic-2')");
     for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql', '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql', '017_free_start_credits.sql', '018_free_credit_debits.sql', '019_product_telemetry.sql', '021_job_search_pilot.sql', '022_guide_attribution.sql']) {
