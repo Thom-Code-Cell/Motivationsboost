@@ -16,7 +16,8 @@ const nextConfig = {
         process.env.PUBLIC_SITE_LAUNCHED !== 'true' ||
         process.env.NEXT_PUBLIC_SITE_URL !== productOrigin) return [];
     return [{
-      source: '/:path*',
+      // Vercel invokes the radar on its project alias and does not follow redirects.
+      source: '/:path((?!api/ops/job-radar/?$).*)',
       has: [{ type: 'host', value: '[^.]+\\.vercel\\.app' }],
       destination: productOrigin + '/:path*',
       permanent: false,

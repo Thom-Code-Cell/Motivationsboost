@@ -101,7 +101,9 @@ async function starterCreditsRemaining(db: Pick<PoolClient, 'query'>, userId: st
   const { rowCount } = await db.query(`
     SELECT 1 FROM "user" u WHERE u.id = $1 AND u."emailVerified" = true
       AND NOT EXISTS (SELECT 1 FROM ai_free_start_credit_redemptions r WHERE r.user_id = u.id)`, [userId]);
-  if (!rowCount || (paidPass ?? await hasActivePaidPass(db, userId))) return { balance: 0, flexible: schema.flexible };
+  if (!rowCount || (paidPass ?? await hasActivePaidPass(db, userId))) {
+    return { balance: 0, flexible: schema.flexible && flexibleStarterApproved() };
+  }
   if (!schema.flexible) return { balance: freeStartCredits, flexible: false };
   const { rows: [usage] } = await db.query<{ credits: number }>(
     'SELECT coalesce(sum(credits), 0)::int AS credits FROM ai_free_start_credit_debits WHERE user_id = $1', [userId],
