@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { sendNextPayrexxTestNotice } from '@/lib/server/payrexx-test-notices';
+import { refreshAiRevenue } from '@/lib/server/payrexx-ai-revenue';
 import { sendNextPayrexxWeeklyNotice } from '@/lib/server/payrexx-weekly-notices';
 import { databaseConnectionConfigured, databasePool } from '@/lib/server/postgres';
 import { payrexxConfiguration, verifyPayrexxWebhook } from '@/lib/payrexx';
@@ -73,6 +74,9 @@ export async function POST(request: NextRequest) {
         const subscription = await applyLiveSubscriptionTransaction(connection, payload, live);
         const receipt = subscription.matched ? await recordEvent(connection) : null;
         await connection.query('COMMIT');
+        if (receipt?.rowCount && fields.resourceStatus !== 'authorized') {
+          after(() => refreshAiRevenue().catch(() => console.warn('Motivationsboost revenue reconciliation unavailable')));
+        }
         if (subscription.matched) {
           after(() => sendNextPayrexxWeeklyNotice().catch(() => console.warn('Motivationsboost payment notice queue unavailable')));
         }
@@ -106,6 +110,7 @@ export async function POST(request: NextRequest) {
     if (sandbox) {
       after(() => sendNextPayrexxTestNotice().catch(() => console.warn('Motivationsboost test notice queue unavailable')));
     } else if (live) {
+      if (result.rowCount) after(() => refreshAiRevenue().catch(() => console.warn('Motivationsboost revenue reconciliation unavailable')));
       after(() => sendNextPayrexxWeeklyNotice().catch(() => console.warn('Motivationsboost weekly notice queue unavailable')));
     }
     return NextResponse.json({ accepted: true, duplicate: result.rowCount === 0, premiumGranted });

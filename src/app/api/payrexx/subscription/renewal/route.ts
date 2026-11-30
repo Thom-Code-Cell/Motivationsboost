@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { after, NextRequest, NextResponse } from 'next/server';
 import { reconcilePendingPayrexxSubscription, requestNextPayrexxSubscriptionCharge, subscriptionRenewalConfiguration } from '@/lib/server/payrexx-subscription-renewal';
+import { refreshAiRevenue } from '@/lib/server/payrexx-ai-revenue';
 import { sendNextPayrexxWeeklyNotice } from '@/lib/server/payrexx-weekly-notices';
 
 export const dynamic = 'force-dynamic';
@@ -11,6 +12,7 @@ export async function GET(request: NextRequest) {
   const expected = secret ? Buffer.from(`Bearer ${secret}`) : undefined;
   if (!expected || supplied.length !== expected.length || !timingSafeEqual(supplied, expected))
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  await refreshAiRevenue().catch(() => console.warn('Motivationsboost revenue reconciliation unavailable'));
   const config = subscriptionRenewalConfiguration();
   if (!config) return NextResponse.json({ enabled: false });
   try {

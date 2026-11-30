@@ -19,6 +19,7 @@ export async function GET() {
       to_regclass('ai_usage') IS NOT NULL AS ai_usage,
       to_regclass('ai_entitlements') IS NOT NULL AS ai_entitlements,
       to_regclass('ai_credit_usage') IS NOT NULL AS credit_usage,
+      to_regclass('ai_free_start_credit_redemptions') IS NOT NULL AS starter_credits,
       to_regclass('ai_product_spend') IS NOT NULL AS product_spend,
       (NOT $1::boolean OR to_regclass('transactional_email_attempts') IS NOT NULL) AS mail_attempts,
       (NOT $2::boolean OR to_regclass('payrexx_weekly_notices') IS NOT NULL) AS weekly_notices,

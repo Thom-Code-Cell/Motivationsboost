@@ -1,9 +1,11 @@
 import 'server-only';
 import type { PoolClient } from 'pg';
-import { PLANS, type PlanId } from '@/lib/plans';
+import { freeStartCredits, PLANS, type PlanId } from '@/lib/plans';
+import { publicProductApproved } from '@/lib/public-product';
 import { databasePool } from './postgres';
 
 export class InsufficientCredits extends Error {}
+export class PaidPassRequired extends Error {}
 
 type Bucket = { payment_reference: string; period: number; plan: PlanId; available: number };
 
@@ -60,13 +62,71 @@ async function availableBuckets(db: Pick<PoolClient, 'query'>, userId: string, s
     ORDER BY b.expiry NULLS LAST, b.reference_id`, [userId, sandbox, included])).rows;
 }
 
-export async function creditBalance(userId: string, sandbox: boolean) {
-  return (await availableBuckets(databasePool(), userId, sandbox)).reduce((total, bucket) => total + bucket.available, 0);
+export async function hasActivePaidPass(db: Pick<PoolClient, 'query'>, userId: string) {
+  const { rows: [schema] } = await db.query<{ subscriptions: boolean }>(
+    "SELECT to_regclass('payrexx_subscription_periods') IS NOT NULL AS subscriptions",
+  );
+  const subscriptionPeriods = schema.subscriptions ? `
+    UNION ALL
+    SELECT cycle.order_reference, renewal.plan, cycle.starts_at, cycle.ends_at
+    FROM payrexx_subscription_periods cycle
+    JOIN payrexx_subscriptions subscription ON subscription.reference_id = cycle.subscription_reference
+    JOIN payment_orders first_order ON first_order.reference_id = subscription.reference_id
+    JOIN payment_orders renewal ON renewal.reference_id = cycle.order_reference
+    WHERE first_order.user_id = $1 AND NOT first_order.sandbox
+      AND renewal.user_id = $1 AND renewal.plan = first_order.plan
+      AND renewal.live_psp_id = first_order.live_psp_id AND renewal.provider_confirmed_at IS NOT NULL
+  ` : '';
+  const { rowCount } = await db.query(`
+    WITH windows AS (
+      SELECT payment_reference, plan, starts_at, ends_at FROM ai_entitlements
+      WHERE user_id = $1 AND status = 'active'
+      ${subscriptionPeriods}
+    )
+    SELECT 1 FROM windows w JOIN payment_orders p ON p.reference_id = w.payment_reference AND w.plan = p.plan
+    WHERE p.user_id = $1 AND NOT p.sandbox AND p.status = 'paid'
+      AND p.plan IN ('weekly', 'monthly', 'yearly', 'poweruser') AND p.currency = 'CHF'
+      AND p.payrexx_transaction_id IS NOT NULL AND p.accepted_terms_at IS NOT NULL
+      AND now() >= w.starts_at AND now() < w.ends_at LIMIT 1`, [userId]);
+  return Boolean(rowCount);
 }
 
-export async function reserveCredits(db: PoolClient, userId: string, spendId: string, credits: number, sandbox: boolean) {
+async function starterCreditsAvailable(db: Pick<PoolClient, 'query'>, userId: string, sandbox: boolean, paidPass?: boolean) {
+  if (sandbox || !publicProductApproved()) return false;
+  const { rows: [schema] } = await db.query<{ ready: boolean }>(
+    "SELECT to_regclass('ai_free_start_credit_redemptions') IS NOT NULL AS ready",
+  );
+  if (!schema?.ready) return false;
+  const { rowCount } = await db.query(`
+    SELECT 1 FROM "user" u WHERE u.id = $1 AND u."emailVerified" = true
+      AND NOT EXISTS (SELECT 1 FROM ai_free_start_credit_redemptions r WHERE r.user_id = u.id)`, [userId]);
+  return Boolean(rowCount) && !(paidPass ?? await hasActivePaidPass(db, userId));
+}
+
+export async function creditStatus(userId: string, sandbox: boolean) {
+  const db = databasePool();
+  const paid = (await availableBuckets(db, userId, sandbox)).reduce((total, bucket) => total + bucket.available, 0);
+  const paidPass = !sandbox && await hasActivePaidPass(db, userId);
+  const starterBalance = await starterCreditsAvailable(db, userId, sandbox, paidPass) ? freeStartCredits : 0;
+  return { paidBalance: paid, starterBalance, balance: Math.max(paid, starterBalance), paidPass };
+}
+
+export async function creditBalance(userId: string, sandbox: boolean) {
+  return (await creditStatus(userId, sandbox)).balance;
+}
+
+export async function reserveCredits(db: PoolClient, userId: string, spendId: string, credits: number, sandbox: boolean, startCreditEligible = true) {
   const buckets = await availableBuckets(db, userId, sandbox);
-  if (buckets.reduce((sum, bucket) => sum + bucket.available, 0) < credits) throw new InsufficientCredits();
+  const balance = buckets.reduce((sum, bucket) => sum + bucket.available, 0);
+  if (balance < credits && startCreditEligible && credits === freeStartCredits &&
+      await starterCreditsAvailable(db, userId, sandbox)) {
+    const redeemed = await db.query(`
+      INSERT INTO ai_free_start_credit_redemptions (user_id, spend_id) VALUES ($1, $2)
+      ON CONFLICT (user_id) DO NOTHING RETURNING user_id`, [userId, spendId]);
+    if (!redeemed.rowCount) throw new InsufficientCredits();
+    return 'start';
+  }
+  if (balance < credits) throw new InsufficientCredits();
   let left = credits;
   for (const bucket of buckets) {
     if (left === 0) break;
@@ -86,6 +146,10 @@ export async function reserveCredits(db: PoolClient, userId: string, spendId: st
 }
 
 export async function restoreCredits(db: PoolClient, spendId: string) {
+  const { rows: [schema] } = await db.query<{ ready: boolean }>(
+    "SELECT to_regclass('ai_free_start_credit_redemptions') IS NOT NULL AS ready",
+  );
+  if (schema?.ready) await db.query('DELETE FROM ai_free_start_credit_redemptions WHERE spend_id = $1', [spendId]);
   await db.query(`
     UPDATE ai_credit_usage u SET spent = u.spent - d.credits
     FROM ai_credit_debits d

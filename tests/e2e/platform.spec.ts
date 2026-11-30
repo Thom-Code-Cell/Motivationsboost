@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
 import { jsPDF } from 'jspdf';
@@ -27,6 +28,46 @@ async function createAccount(page: Page) {
   await expect(page.getByText('Angemeldet als Synthetisches Konto')).toBeVisible();
   return email;
 }
+
+test('applications and billing are separate pages and old payment links still work', async ({ page }) => {
+  await page.route('**/api/payrexx/checkout*', route => route.fulfill({ json: {
+    enabled: true, sandbox: false, termsVersion: 'synthetic-terms',
+    active: false, canResume: false, canReconcile: false,
+  } }));
+  await page.route('**/api/payrexx/subscription', route => route.fulfill({ json: {
+    offers: [{ plan: 'monthly', termsVersion: 'synthetic-terms' }],
+  } }));
+
+  await page.goto('/app/tarife');
+  await expect(page.getByRole('button', { name: 'Anmelden', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Wochenpass' })).toHaveCount(0);
+
+  await createAccount(page);
+  await expect(page.getByRole('heading', { name: 'Meine Bewerbungen' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Wochenpass' })).toHaveCount(0);
+  const draft = page.getByRole('textbox', { name: 'Lebenslauf und nachgewiesene Erfahrungen' });
+  await draft.fill('Synthetische Erfahrungen, die beim Seitenwechsel erhalten bleiben.');
+
+  const navigation = page.getByRole('navigation', { name: 'Arbeitsbereich' });
+  await navigation.getByRole('link', { name: 'Tarife & Credits' }).click();
+  await expect(page).toHaveURL(/\/app\/tarife$/);
+  await expect(navigation.getByRole('link', { name: 'Tarife & Credits' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Wochenpass' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Zusatzpaket klein' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Monatsabo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Meine Bewerbungen' })).toHaveCount(0);
+
+  await navigation.getByRole('link', { name: 'Bewerbungen', exact: true }).click();
+  await expect(draft).toHaveValue('Synthetische Erfahrungen, die beim Seitenwechsel erhalten bleiben.');
+
+  await page.goto('/app#monthly');
+  await expect(page).toHaveURL(/\/app\/tarife#monthly$/);
+  await expect(page.getByRole('heading', { name: 'Monatsabo' })).toBeVisible();
+
+  await page.goto('/app?payment=pending&lang=de');
+  await expect(page).toHaveURL(/\/app\/tarife\?payment=pending&lang=de$/);
+  await expect(page.getByRole('heading', { name: 'Wochenpass' })).toBeVisible();
+});
 
 test('account session persists and exposes only its own application data', async ({ page, browser, baseURL }, testInfo) => {
   const email = await createAccount(page);
@@ -342,6 +383,7 @@ test('automatically reconciles an open weekly test payment', async ({ page }) =>
   });
 
   await createAccount(page);
+  await page.goto('/app?payment=pending');
   await expect(page.getByText(/Dein Testzugang ist aktiv/)).toBeVisible();
   expect(checked).toBe(true);
 });
@@ -365,4 +407,83 @@ test('legal documents follow the selected language across all three pages', asyn
     }
     await page.goto('/impressum');
   }
+});
+
+test('Android workspace imports a vacancy, completes the dossier and downloads selected attachments', async ({ page }, testInfo) => {
+  await page.route('**/api/v2/letter', route => route.fulfill({ json: {
+    available: true, cost: 3, balance: 20, paidBalance: 20, starterBalance: 0, paidPass: true,
+  } }));
+  const job = {
+    id: 123, board: 'proton', title: 'Teamkoordination', location: 'Zurich, Switzerland', employer: 'Synthetic employer',
+    url: 'https://example.test/careers/1',
+    description: 'Teamkoordination und Schichtplanung für einen synthetischen Betrieb im Raum Zürich.',
+  };
+  await page.route('**/api/v2/career/jobs', route => route.fulfill({ json: {
+    jobs: [job], sources: [{ employer: 'Synthetic employer', available: true }, { employer: 'Offline feed', available: false }],
+  } }));
+  await page.route('**/api/v2/career/jobs?id=123&board=proton', route => route.fulfill({
+    json: { job: { ...job, description: job.description + ' Der Volltext enthält auch die geregelte Übergabe.' } },
+  }));
+  await createAccount(page);
+  await page.goto('/android');
+  await expect(page.getByRole('heading', { name: 'Stellensuche und Bewerbungscoach' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Payrexx|Wochenpass|Preise/i })).toHaveCount(0);
+  await page.getByLabel('Regionen, mit Kommas getrennt').fill('Bern');
+  await page.getByRole('button', { name: 'Stellen suchen' }).click();
+  await expect(page.getByText('Derzeit keine passenden Stellen aus diesen Arbeitgeberfeeds.')).toBeVisible();
+  await page.getByLabel('Regionen, mit Kommas getrennt').fill('Zürich');
+  await page.getByRole('button', { name: 'Stellen suchen' }).click();
+  await expect(page.getByText(/1\/2.*Offline feed/)).toBeVisible();
+  if (testInfo.project.name === 'mobile' && process.env.MOTIVATIONS_ANDROID_ASSETS_DIR) {
+    await page.locator('section').filter({ has: page.getByRole('heading', { name: 'Stellensuche und Bewerbungscoach' }) })
+      .screenshot({ path: join(process.env.MOTIVATIONS_ANDROID_ASSETS_DIR, 'Stellensuche.png'), scale: 'device' });
+  }
+  await page.getByRole('button', { name: 'Inserat übernehmen' }).click();
+  await expect(page.getByLabel('Text der Stellenanzeige')).toHaveValue(/Der Volltext enthält auch die geregelte Übergabe/);
+  await page.getByLabel('Lebenslauf und nachgewiesene Erfahrungen').fill('Ich habe mehrere Jahre ein kleines Team koordiniert und Arbeitsabläufe dokumentiert.');
+  await page.getByLabel(/Warum interessiert dich diese Stelle/).fill('Die Schichtplanung aus dem Inserat passt zu meiner Erfahrung.');
+  await page.getByLabel(/Ein konkretes Beispiel/).fill('Im laufenden Betrieb musste die Übergabe verbessert werden.');
+  await page.getByLabel('Was hast du selbst getan?').fill('Ich führte eine gemeinsame Liste für Übergaben ein.');
+  await page.getByLabel(/Was kam dabei heraus/).fill('Das Team fand offene Punkte direkt in der Liste.');
+  await page.getByLabel('Was möchtest du zum Unternehmen beitragen?').fill('Ich möchte gemeinsam mit dem Team Übergaben strukturieren.');
+  await page.getByLabel('Datei lokal hinzufügen').setInputFiles(['gewählt.txt', 'privat.txt'].map(name => ({
+    name, mimeType: 'text/plain', buffer: Buffer.from('synthetic attachment'),
+  })));
+  await expect(page.getByText('gewählt.txt · Lebenslauf')).toBeVisible();
+  await page.route('**/api/v2/career', async route => {
+    const body = route.request().postDataJSON();
+    expect(body.consent).toBe(true);
+    if (body.action === 'chat') {
+      expect(body.creditCost).toBe(2);
+      await route.fulfill({ json: { reply: 'Welche Handlung hat dir bei der Übergabe geholfen?' } });
+    } else {
+      expect(body.creditCost).toBe(6);
+      expect(body.application.job).toContain('Teamkoordination');
+      await route.fulfill({ json: { dossier: {
+        cv: 'Synthetischer Lebenslauf', letter: 'Hiermit bewerbe ich mich für die ausgeschriebene Stelle.',
+        email: 'Synthetische E-Mail', review: 'Stellenbezeichnung prüfen',
+      } } });
+    }
+  });
+  const consent = page.getByRole('checkbox', { name: /Ich erlaube OpenAI/ });
+  await page.getByLabel(/Schreib dem Coach/).fill('Was sollte ich zu meinen Erfahrungen ergänzen?');
+  await expect(page.getByRole('button', { name: /Senden.*2 Credits/ })).toBeDisabled();
+  await consent.check();
+  await page.getByRole('button', { name: /Senden.*2 Credits/ }).click();
+  await expect(page.getByText(/Welche Handlung hat dir/)).toBeVisible();
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await page.getByRole('button', { name: /Bewerbungsmappe entwerfen.*6 Credits/ }).click();
+  await expect(page.getByText(/Ersetze «hiermit bewerbe ich mich»/)).toBeVisible();
+  if (testInfo.project.name === 'mobile' && process.env.MOTIVATIONS_ANDROID_ASSETS_DIR) {
+    await page.getByText(/Ersetze «hiermit bewerbe ich mich»/).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(process.env.MOTIVATIONS_ANDROID_ASSETS_DIR, 'Bewerbungsmappe.png'), scale: 'device' });
+  }
+  await page.getByRole('checkbox', { name: 'gewählt.txt', exact: true }).check();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'ZIP mit Word-Dateien herunterladen' }).click();
+  const zip = await JSZip.loadAsync(await readFile(await (await pending).path()));
+  expect(Object.keys(zip.files).filter(name => name.endsWith('.docx'))).toHaveLength(4);
+  expect(Object.keys(zip.files).some(name => name.endsWith('-gewählt.txt'))).toBe(true);
+  expect(Object.keys(zip.files).some(name => name.endsWith('-privat.txt'))).toBe(false);
 });

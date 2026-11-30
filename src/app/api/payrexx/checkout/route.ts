@@ -1,3 +1,4 @@
+import { billingWorkspacePath } from '@/lib/workspace-routes';
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod/v3';
@@ -139,9 +140,9 @@ export async function POST(request: NextRequest) {
         ...(!config.sandbox && { pm: config.acceptanceOnly ? ['twint'] : [...payrexxCardMethods, 'twint'] }),
         purpose: config.sandbox ? 'Motivationsboost Wochenpass (Test)' : `Motivationsboost ${plan.label}`,
         ...(!config.sandbox && { sku: payrexxCatalog[plan.id].sku, preAuthorization: false, reservation: false }),
-        successRedirectUrl: config.origin + '/app?payment=pending',
-        cancelRedirectUrl: config.origin + '/app?payment=cancelled',
-        failedRedirectUrl: config.origin + '/app?payment=failed',
+        successRedirectUrl: config.origin + billingWorkspacePath + '?payment=pending',
+        cancelRedirectUrl: config.origin + billingWorkspacePath + '?payment=cancelled',
+        failedRedirectUrl: config.origin + billingWorkspacePath + '?payment=failed',
       }),
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
