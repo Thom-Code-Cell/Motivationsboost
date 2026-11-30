@@ -9,10 +9,22 @@ const labels = {
   fr: ['Indicateurs internes du produit', 'Mois en cours', 'Visiteurs', 'Pages vues', 'Inscriptions', 'Comptes actifs aujourd’hui', 'Comptes FREE vérifiés', 'Clients payants', 'Conversion FREE vers payant', 'MRR brut', 'Coût OpenAI', 'Coût de l’offre FREE', 'Frais Payrexx', 'Marge contributive', 'Erreurs techniques', 'Achats', 'Changements d’offre', 'Crédits FREE utilisés', 'Origine des visites', 'Utilisation par fonction', 'Rentabilité par offre', 'Revenu net', 'Marge', 'Seuil de 80 % non atteint', 'Indicateurs momentanément indisponibles.', 'Mesure ou source momentanément indisponible.', 'Réservations IA en attente', 'Nouvelles inscriptions vérifiées', 'Clients payants du mois d’inscription', 'Coût d’acquisition par nouveau client', 'Revenu net par client acheteur', 'Coût IA par utilisateur FREE actif', 'Provisoire ou incomplet'],
   it: ['Indicatori interni del prodotto', 'Mese in corso', 'Visitatori', 'Visualizzazioni', 'Registrazioni', 'Account attivi oggi', 'Account FREE verificati', 'Clienti paganti', 'Conversione da FREE a pagamento', 'MRR lordo', 'Costi OpenAI', 'Costi dell’offerta FREE', 'Commissioni Payrexx', 'Margine di contribuzione', 'Errori tecnici', 'Acquisti', 'Modifiche del piano', 'Crediti FREE usati', 'Origine delle visite', 'Utilizzo per funzione', 'Redditività per piano', 'Ricavi netti', 'Margine', 'Sotto la soglia dell’80%', 'Indicatori momentaneamente non disponibili.', 'Misurazione o fonte non disponibile.', 'Riserve IA in sospeso', 'Nuove registrazioni verificate', 'Clienti paganti del mese di registrazione', 'Costo di acquisizione per nuovo cliente', 'Ricavi netti per cliente acquirente', 'Costo IA per utente FREE attivo', 'Provvisorio o incompleto'],
 } as const;
+const financeLabels = {
+  de: { gross: 'Bestätigter Bruttoumsatz', search: 'Gebuchte Suchkosten', searchEstimate: 'Suchkosten · konservative Schätzung',
+    infrastructure: 'Gebuchte Infrastrukturkosten', profit: 'Ergebnis nach erfassten Betriebskosten', missing: 'Nicht verfügbar' },
+  en: { gross: 'Confirmed gross sales', search: 'Booked search costs', searchEstimate: 'Search costs · conservative estimate',
+    infrastructure: 'Booked infrastructure costs', profit: 'Result after recorded operating costs', missing: 'Unavailable' },
+  fr: { gross: 'Chiffre d’affaires brut confirmé', search: 'Coûts de recherche comptabilisés', searchEstimate: 'Coûts de recherche · estimation prudente',
+    infrastructure: 'Coûts d’infrastructure comptabilisés', profit: 'Résultat après charges d’exploitation saisies', missing: 'Indisponible' },
+  it: { gross: 'Ricavi lordi confermati', search: 'Costi di ricerca contabilizzati', searchEstimate: 'Costi di ricerca · stima prudenziale',
+    infrastructure: 'Costi infrastrutturali contabilizzati', profit: 'Risultato dopo i costi operativi registrati', missing: 'Non disponibile' },
+} as const;
+
 const features = {
   ocr: ['OCR', 'OCR', 'OCR', 'OCR'],
   review_export: ['Export mit Prüfhinweis', 'Human-review export', 'Export avec demande d’examen', 'Esportazione con richiesta di revisione'],
   application_add: ['Bewerbung erfasst', 'Application added', 'Candidature ajoutée', 'Candidatura aggiunta'],
+  web_job_search: ['Stellensuche im Web', 'Web job search', 'Recherche d’emploi sur le web', 'Ricerca di lavoro sul web'],
   job_search: ['Manuelle Stellensuche', 'Manual job search', 'Recherche d’emploi manuelle', 'Ricerca di lavoro manuale'],
   job_radar: ['Job-Radar', 'Job radar', 'Radar d’emploi', 'Radar lavoro'],
   client_error: ['Oberflächenfehler', 'Interface errors', 'Erreurs d’interface', 'Errori dell’interfaccia'],
@@ -34,12 +46,13 @@ const vercelAnalyticsLabel = {
 export function ProductMetrics({ metrics }: { metrics: Awaited<ReturnType<typeof readAdminMetrics>> | null }) {
   const locale = useProductLanguage();
   const t = labels[locale];
+  const finance = financeLabels[locale];
   const languageIndex = ['de', 'en', 'fr', 'it'].indexOf(locale);
   const number = new Intl.NumberFormat(locale + '-CH', { maximumFractionDigits: 2 });
   const currency = new Intl.NumberFormat(locale + '-CH', { currency: 'CHF', style: 'currency' });
-  const n = (value?: number | string | null) => value == null ? '—' : number.format(Number(value));
-  const money = (value?: number | string | null) => value == null ? '—' : currency.format(Number(value) / 1_000_000);
-  const percent = (value?: string | null) => value == null ? '—' : n(value) + ' %';
+  const n = (value?: number | string | null) => value == null ? finance.missing : number.format(Number(value));
+  const money = (value?: number | string | null) => value == null ? finance.missing : currency.format(Number(value) / 1_000_000);
+  const percent = (value?: string | null) => value == null ? finance.missing : n(value) + ' %';
   const planName = (plan: string) => planNames[plan as keyof typeof planNames] ?? plan;
 
   if (!metrics) return <main lang={locale} className="mx-auto max-w-6xl space-y-4 px-5 py-10">
@@ -48,9 +61,13 @@ export function ProductMetrics({ metrics }: { metrics: Awaited<ReturnType<typeof
 
   const portfolio = metrics.economics.find(row => row.plan === 'portfolio');
   const free = metrics.economics.find(row => row.plan === 'free');
-  const freeCosts = free && Number(free.ai_chf_micros) + Number(free.operations_chf_micros) + Number(free.acquisition_chf_micros) + Number(free.support_chf_micros);
+  const freeCosts = free && free.status !== 'no_commercial_data' ? Number(free.ai_chf_micros) + Number(free.operations_chf_micros) + Number(free.acquisition_chf_micros) + Number(free.support_chf_micros) : null;
   const errors = Number(metrics.counters.payment_errors) + metrics.functions
     .filter(row => row.event === 'client_error' || row.event === 'ai_error').reduce((total, row) => total + Number(row.total), 0);
+  const gross = metrics.counters.gross_per_plan;
+  const grossTotal = Object.values(gross).reduce((total, cents) => total + Number(cents), 0);
+  const profit = portfolio && (portfolio.operator_closed || Number(portfolio.revenue_chf_micros) > 0)
+    ? portfolio.result_after_shared_chf_micros : null;
   const cards = [
     [t[2], n(metrics.traffic.status === 'available' ? metrics.traffic.visitors : null)],
     [t[3], n(metrics.traffic.status === 'available' ? metrics.traffic.pageviews : null)],
@@ -59,7 +76,11 @@ export function ProductMetrics({ metrics }: { metrics: Awaited<ReturnType<typeof
     [t[6], n(metrics.counters.free_accounts)], [t[7], n(metrics.counters.paid_customers)],
     [t[8], percent(portfolio?.free_verified_conversion_pct)], [t[28], n(portfolio?.converted_free_registrations)],
     [t[9], money(Number(metrics.counters.mrr_cents) * 10_000)],
-    [t[10], money(portfolio?.ai_chf_micros)], [t[11], money(freeCosts)], [t[12], money(portfolio?.payment_fee_chf_micros)],
+    [t[10], money(portfolio?.ai_chf_micros)], [t[11], money(freeCosts)],
+    [t[12], money(Number(portfolio?.fee_entries) > 0 ? portfolio?.payment_fee_chf_micros : null)],
+    [finance.gross, money(grossTotal * 10_000)], [finance.search, money(portfolio?.search_booked_chf_micros)],
+    [finance.searchEstimate, money(portfolio?.search_estimated_chf_micros)],
+    [finance.infrastructure, money(portfolio?.infrastructure_chf_micros)], [finance.profit, money(profit)],
     [t[13], percent(portfolio?.operating_margin_pct)], [t[14], n(errors)], [t[15], n(metrics.counters.purchases)],
     [t[16], n(metrics.counters.plan_changes)], [t[17], n(portfolio?.free_credits_used)], [t[26], money(portfolio?.ai_unresolved_chf_micros)],
     [t[29], money(portfolio?.acquisition_per_new_payer_chf_micros)],
@@ -74,7 +95,7 @@ export function ProductMetrics({ metrics }: { metrics: Awaited<ReturnType<typeof
     <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {cards.map(([label, value]) => <div key={label} className="rounded-xl border p-4">
         <dt className="text-sm text-slate-600">{label}</dt><dd className="mt-1 text-xl font-semibold">{value}</dd>
-        {label === t[13] && portfolio?.operating_margin_pct != null && portfolio.status !== 'closed' && <p className="text-xs text-slate-600">{t[32]}</p>}
+        {((label === t[13] && portfolio?.operating_margin_pct != null) || (label === finance.profit && profit != null)) && !portfolio?.operator_closed && <p className="text-xs text-slate-600">{t[32]}</p>}
       </div>)}
     </dl>
     <div className="grid gap-6 sm:grid-cols-2">
@@ -97,12 +118,14 @@ export function ProductMetrics({ metrics }: { metrics: Awaited<ReturnType<typeof
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t[20]}</h2>
       <div className="overflow-auto rounded-lg border"><table className="w-full text-left text-sm">
-        <thead><tr className="bg-slate-100">{['', t[21], t[12], t[10], t[22]].map((value, index) => <th key={index} scope="col" className="px-3 py-2">{value}</th>)}</tr></thead>
+        <thead><tr className="bg-slate-100">{['', finance.gross, t[21], t[12], t[10], t[22]].map((value, index) => <th key={index} scope="col" className="px-3 py-2">{value}</th>)}</tr></thead>
         <tbody>{metrics.economics.map(row => <tr className="border-t" key={row.plan}>
-          <th scope="row" className="px-3 py-2">{planName(row.plan)}</th><td className="px-3 py-2">{money(row.revenue_chf_micros)}</td>
-          <td className="px-3 py-2">{money(row.payment_fee_chf_micros)}</td><td className="px-3 py-2">{money(row.ai_chf_micros)}</td>
+          <th scope="row" className="px-3 py-2">{planName(row.plan)}</th>
+          <td className="px-3 py-2">{money((row.plan === 'portfolio' ? grossTotal : Number(gross[row.plan] ?? 0)) * 10_000)}</td>
+          <td className="px-3 py-2">{money(Number(row.sales_entries) > 0 ? row.revenue_chf_micros : null)}</td>
+          <td className="px-3 py-2">{money(Number(row.fee_entries) > 0 ? row.payment_fee_chf_micros : null)}</td><td className="px-3 py-2">{money(row.ai_chf_micros)}</td>
           <td className="px-3 py-2">{percent(row.operating_margin_pct)}
-            {row.operating_margin_pct != null && row.status !== 'closed' && <div className="text-xs text-slate-600">{t[32]}</div>}</td>
+            {row.operating_margin_pct != null && !row.operator_closed && <div className="text-xs text-slate-600">{t[32]}</div>}</td>
         </tr>)}</tbody>
       </table></div>
     </section>

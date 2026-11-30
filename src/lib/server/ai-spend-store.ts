@@ -15,7 +15,7 @@ type CreditCharge = {
   startCreditEligible?: boolean;
   requiresPaidPass?: boolean;
   starterOnly?: boolean;
-  feature?: 'match';
+  feature?: 'match' | 'web_job_search';
   action?: 'evidence' | 'chat' | 'dossier';
 };
 
@@ -74,6 +74,18 @@ async function reserveSpend(userId: string, requestId: string, amount: number,
       if (committedSales.rowCount) throw new AiSpendBlocked();
     }
     if (charge) {
+      if (charge.feature === 'web_job_search') {
+        // The same transaction covers idempotency, the lifetime pilot cap and the credit.
+        const cap = await db.query(`
+          UPDATE brave_job_search_pilot SET attempts = attempts + 1
+          WHERE id AND attempts < 200 RETURNING attempts`);
+        if (!cap.rowCount) throw new AiSpendBlocked();
+        const recent = await db.query(`
+          SELECT 1 FROM ai_spend_reservations
+          WHERE user_id = $1 AND request_feature = 'web_job_search' AND created_at >= now() - interval '1 day'
+          HAVING count(*) >= 12 OR max(created_at) >= now() - interval '1 minute'`, [userId]);
+        if (recent.rowCount) throw new AiSpendBlocked();
+      }
       if (charge.requiresPaidPass && !await hasActivePaidPass(db, userId)) throw new PaidPassRequired();
       const source = await reserveCredits(db, userId, id, charge.credits, charge.sandbox, charge.startCreditEligible, charge.starterOnly);
       if (source === 'start') {

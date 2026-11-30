@@ -12,6 +12,7 @@ import { monthlyAiBudget } from '@/lib/server/ai-budget-limit';
 import { callOpenAI } from '@/lib/server/openai-client';
 import { creditBalance, InsufficientCredits } from '@/lib/server/ai-credits';
 import { readAdminMetrics, recordMarginWarning } from '@/lib/server/admin-telemetry';
+import { BraveUnavailable, searchBraveJobs } from '@/lib/server/brave-job-search';
 import { recordAiError, recordAuthenticatedTelemetry } from '@/lib/server/product-telemetry';
 
 it('books the standard uncached token rates and rejects invalid usage reports', () => {
@@ -61,7 +62,7 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
     mocks.pool = new Pool({ connectionString: connection, options: `-c search_path=${schema}` });
     await mocks.pool.query('CREATE TABLE "user" (id text PRIMARY KEY, "emailVerified" boolean NOT NULL DEFAULT false, "createdAt" timestamptz NOT NULL DEFAULT now())');
     await mocks.pool.query("INSERT INTO \"user\" (id) VALUES ('synthetic-1'), ('synthetic-2')");
-    for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql', '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql', '017_free_start_credits.sql', '018_free_credit_debits.sql', '019_product_telemetry.sql']) {
+    for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql', '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql', '017_free_start_credits.sql', '018_free_credit_debits.sql', '019_product_telemetry.sql', '021_job_search_pilot.sql']) {
       await mocks.pool.query(readFileSync(`migrations/${file}`, 'utf8'));
     }
   });
@@ -199,7 +200,10 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
       await db.query(`
         INSERT INTO product_economic_postings (source_key, month, plan, category, amount_micros) VALUES
         ('synthetic-metrics-revenue', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'weekly', 'net_sales', 10000000),
-        ('synthetic-metrics-cost', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'weekly', 'payment_fee', 4000000)`);
+        ('synthetic-metrics-cost', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'weekly', 'payment_fee', 4000000),
+        ('synthetic-metrics-infra', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'portfolio', 'infrastructure', 500000),
+        ('synthetic-metrics-search', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'portfolio', 'search', 120000),
+        ('synthetic-metrics-fixed', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'portfolio', 'shared_fixed', 100000)`);
       await recordMarginWarning();
       await recordMarginWarning();
       const data = await readAdminMetrics();
@@ -208,6 +212,10 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
       expect(data.alerts).toEqual(expect.arrayContaining(['weekly', 'portfolio']));
       expect(data.functions).toContainEqual({ event: 'margin_below_target', total: '2' });
       expect(data.traffic).toEqual({ status: 'unconfigured' });
+      expect(data.economics.find(row => row.plan === 'portfolio')).toMatchObject({
+        search_booked_chf_micros: '120000', infrastructure_chf_micros: '500000',
+        result_after_shared_chf_micros: '5280000', operator_closed: false,
+      });
       expect(JSON.stringify(data)).not.toContain('synthetic-1');
     } finally {
       await db.query("DELETE FROM product_economic_postings WHERE source_key LIKE 'synthetic-metrics-%'");
@@ -301,10 +309,57 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
     const settled = await mocks.pool!.query(readFileSync('scripts/product-economics.sql', 'utf8'));
     expect(settled.rows[0]).toMatchObject({ plan: 'portfolio', status: 'below_80_percent', operating_margin_pct: '70.00', operator_closed: false });
   });
+  it('atomically caps lifetime web searches and never retries or loses a paid credit on provider failure', async () => {
+    vi.stubEnv('MOTIVATIONS_PRODUCT_AI_MONTHLY_LIMIT_MICROS', '1000000');
+    const db = mocks.pool!;
+    const provider = vi.fn<typeof fetch>().mockRejectedValueOnce(new Error('synthetic timeout'));
+    vi.stubGlobal('fetch', provider);
+    const choices = { role: 'Nurse', place: 'Bern', country: 'CH', language: 'en', consent: true, creditCost: 1 } as const;
+    const order = randomUUID();
+    const request = randomUUID();
+    try {
+      await db.query("INSERT INTO \"user\" (id,\"emailVerified\") VALUES ('web-pilot',true)");
+      await db.query(`
+        INSERT INTO payment_orders (reference_id,user_id,plan,amount,currency,status,payrexx_transaction_id,accepted_terms_at)
+        VALUES ($1,'web-pilot','credits_small',990,'CHF','paid','synthetic-web-pilot',now())`, [order]);
+      await db.query('UPDATE brave_job_search_pilot SET attempts = 198');
+      expect(await creditBalance('web-pilot', false)).toBe(40);
+      await expect(searchBraveJobs('web-pilot', request, choices, 'synthetic-brave')).rejects.toBeInstanceOf(BraveUnavailable);
+      await expect(searchBraveJobs('web-pilot', request, choices, 'synthetic-brave')).rejects.toBeInstanceOf(DuplicateAiRequest);
+      await expect(searchBraveJobs('web-pilot', randomUUID(), choices, 'synthetic-brave')).rejects.toBeInstanceOf(AiSpendBlocked);
+      expect(provider).toHaveBeenCalledTimes(1);
+      expect(await creditBalance('web-pilot', false)).toBe(40);
+      await db.query("UPDATE ai_spend_reservations SET created_at = now() - interval '2 minutes' WHERE user_id = 'web-pilot'");
+      provider.mockResolvedValueOnce(Response.json({ type: 'search', web: { results: [] } }));
+      const concurrent = await Promise.allSettled(Array.from({ length: 3 }, () =>
+        searchBraveJobs('web-pilot', randomUUID(), choices, 'synthetic-brave')));
+      expect(concurrent.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+      expect(provider).toHaveBeenCalledTimes(2);
+      const [calledUrl, options] = provider.mock.calls[0];
+      expect(String(calledUrl)).toContain('Nurse+Bern+job+vacancy');
+      expect(options).toMatchObject({ redirect: 'error', cache: 'no-store' });
+      expect(await creditBalance('web-pilot', false)).toBe(39);
+      const { rows: [budget] } = await db.query('SELECT attempts FROM brave_job_search_pilot');
+      expect(budget.attempts).toBe(200);
+      const { rows: figures } = await db.query(readFileSync('scripts/product-economics.sql', 'utf8'));
+      expect(figures.find(row => row.plan === 'credits_small' && row.search_estimated_chf_micros)).toMatchObject({
+        search_estimated_chf_micros: '16000', ai_chf_micros: '0', infrastructure_chf_micros: null,
+      });
+    } finally {
+      await db.query("DELETE FROM ai_credit_debits WHERE payment_reference = $1", [order]);
+      await db.query("DELETE FROM ai_spend_reservations WHERE user_id = 'web-pilot'");
+      await db.query('DELETE FROM payment_orders WHERE reference_id = $1', [order]);
+      await db.query("DELETE FROM \"user\" WHERE id = 'web-pilot'");
+      await db.query('UPDATE brave_job_search_pilot SET attempts = 0');
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 it('reserves commercial model costs at standard rates plus regional and FX buffers', () => {
   expect(textCostChfMicros(1000, 1000, commercialTextModel)).toBe(726);
   const reservation = Math.ceil(maximumLetterCostChfMicros('x'.repeat(40000), 'x'.repeat(2000), commercialTextModel, 128) * 1.25);
   expect(reservation).toBeLessThan(30000);
+
 });

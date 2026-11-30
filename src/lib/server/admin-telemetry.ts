@@ -54,7 +54,9 @@ async function readWebsiteTraffic(month: string, day: string) {
 }
 
 type EconomicRow = {
-  month: string; plan: string; status: string; revenue_chf_micros: string; payment_fee_chf_micros: string;
+  month: string; plan: string; status: string; sales_entries: string; operator_closed: boolean; revenue_chf_micros: string; payment_fee_chf_micros: string;
+  fee_entries: string; search_booked_chf_micros: string | null; search_estimated_chf_micros: string | null;
+  infrastructure_chf_micros: string | null; result_after_shared_chf_micros: string;
   operations_chf_micros: string; acquisition_chf_micros: string; support_chf_micros: string;
   ai_chf_micros: string; ai_unresolved_chf_micros: string; operating_margin_pct: string | null;
   acquisition_per_new_payer_chf_micros: string | null; revenue_per_transacting_customer_chf_micros: string | null;
@@ -99,7 +101,7 @@ export async function readAdminMetrics() {
         (now() AT TIME ZONE 'Europe/Zurich')::date::text AS day`);
     const { rows: economics } = await db.query<EconomicRow>(await economicsSql());
     const { rows: [counters] } = await db.query<{
-      paid_customers: string; free_accounts: string; purchases: string; plan_changes: string; mrr_cents: string; payment_errors: string;
+      paid_customers: string; free_accounts: string; purchases: string; plan_changes: string; mrr_cents: string; payment_errors: string; gross_per_plan: Record<string, string>;
     }>(`
       WITH confirmed AS (
         SELECT user_id, reference_id, plan, amount, subscription_anchor,
@@ -127,6 +129,10 @@ export async function readAdminMetrics() {
       SELECT (SELECT count(*) FROM paying) AS paid_customers,
         (SELECT count(*) FROM "user" u WHERE u."emailVerified" AND NOT EXISTS (SELECT 1 FROM paying p WHERE p.user_id = u.id)) AS free_accounts,
         (SELECT count(*) FROM confirmed WHERE booked_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Zurich')) AS purchases,
+        (SELECT coalesce(jsonb_object_agg(plan, gross_cents::text), '{}'::jsonb) FROM (
+          SELECT plan, sum(amount) AS gross_cents FROM confirmed
+          WHERE booked_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Zurich') GROUP BY plan
+        ) gross) AS gross_per_plan,
         (SELECT count(*) FROM anchor_history WHERE booked_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Zurich') AND previous_plan <> plan) AS plan_changes,
         (SELECT round(coalesce(sum(CASE WHEN plan = 'yearly' THEN amount::numeric / 12 ELSE amount END), 0), 2) FROM current_subscriptions) AS mrr_cents,
         (SELECT count(*) FROM payment_orders WHERE NOT sandbox AND status = 'gateway-error'
@@ -136,7 +142,7 @@ export async function readAdminMetrics() {
         SELECT event, total FROM product_telemetry_daily WHERE day >= $1::date
         UNION ALL
         SELECT coalesce(request_feature, action, 'legacy'), count(*) FROM ai_spend_reservations
-        WHERE product_month = $1::date AND NOT credits_restored GROUP BY 1
+        WHERE product_month = $1::date AND (NOT credits_restored OR request_feature = 'web_job_search') GROUP BY 1
       ) measured GROUP BY event ORDER BY event`, [period.month]);
     const { rows: [activity] } = await db.query<{ today: string }>(
       'SELECT count(*) AS today FROM product_active_daily WHERE day = $1::date', [period.day],

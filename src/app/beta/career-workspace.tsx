@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { careerActionCredits, detailedCareerChatCredits, rankCareerJobs, starterCareerActionCredits, swissSearchCities, type JobRadius, type CareerDossier, type CareerJob } from '@/lib/career-assistant';
 import { billingWorkspacePath } from '@/lib/workspace-routes';
 import { addCareerConversation, careerChatHistory, careerChatTopics, careerMemoryKey, careerMessageSchema, careerProfileFields, emptyCareerMemory, jobRadarFrequencies, readCareerMemory, selectCareerEvidence, selectCareerSummaries, type CareerChatTopic, type CareerMemory } from '@/lib/career-memory';
+import { WebJobSearch } from './web-job-search';
 import { careerWorkspaceCopy } from '@/lib/career-workspace-copy';
 import { letterDraftInput, type LetterDraftInput } from '@/lib/letter-draft';
 import { letterReviewCopy, letterStyleHints } from '@/lib/letter-style-review';
@@ -478,6 +479,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
       {searchCity && <p className="text-sm">{copy.radiusExplanation}</p>}
       <button type="button" className={buttonClass} disabled={busy || (!keywords.trim() && !preferences.trim() && !cv.trim() && !region.trim() && !searchCity)} onClick={() => void search()}>{searchLabel}</button>
       <CareerDirectoryLinks language={language} mode="careers" />
+      <WebJobSearch language={language} balance={balance} onSpend={onSpend} />
       {jobs && renderJobResults(jobs)}
       {jobs && !jobs.results.length && jobs.sources.some(source => source.available) && <p>{noJobs}</p>}
       {canUseAdvanced && (paidPass || (useStarter && starterBalance > 0)) && <CareerMatchPanel language={language}
