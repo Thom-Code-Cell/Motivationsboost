@@ -189,6 +189,30 @@ test('blocks anonymous access and cross-site application writes', async ({ reque
   })).status()).toBe(403);
 });
 
+test('shows the verified FREE balance and offers chat without payment information', async ({ page }) => {
+  let remaining = 3;
+  await page.route('**/api/v2/letter', route => route.fulfill({ json: {
+    available: true, cost: 3, paidBalance: 0, paidPass: false,
+    starterBalance: remaining, starterFlexible: true, balance: remaining,
+  }}));
+  await page.route('**/api/v2/career', async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ action: 'chat', starter: true, creditCost: 1 });
+    remaining--;
+    await route.fulfill({ json: { reply: 'Antwort im synthetischen Guthabentest.' } });
+  });
+  await createAccount(page);
+  await expect(page.getByText('Verbleibende einmalige FREE-KI-Credits · 3')).toBeVisible();
+  await expect(page.getByText('Stellenanalyse mit Belegen')).toBeVisible();
+  for (const expected of [2, 1, 0]) {
+    await page.getByRole('textbox', { name: 'Deine Frage oder dein Text zur Analyse' }).fill('Was kann ich an meiner Bewerbung verbessern?');
+    await page.getByRole('checkbox', { name: /OpenAI darf die aktuelle Nachricht/ }).check();
+    await page.getByRole('button', { name: 'Senden · 1 Credit', exact: true }).click();
+    await expect(page.getByText('Verbleibende einmalige FREE-KI-Credits · ' + expected)).toBeVisible();
+  }
+  await expect(page.getByRole('link', { name: 'Kostenpflichtige Angebote ansehen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Motivationsschreiben erstellen', exact: true })).toBeVisible();
+});
+
 test('FREE review settings persist and export a visible notice to selected documents', async ({ page, context }) => {
   await createAccount(page);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);

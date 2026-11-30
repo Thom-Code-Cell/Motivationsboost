@@ -1,4 +1,5 @@
 import { careerLandingCopy } from './career-landing-copy';
+import { isCareerEconomicsApproved } from './career-economics';
 
 export const productOrigin = 'https://motivationsboost.th-analytica.com';
 export const productSupportEmail = 'motivationsboost@th-analytica.com';
@@ -49,7 +50,8 @@ function publicSearchCopy(locale: ProductLocale) {
 
 export function careerLandingApproved() {
   return publicProductApproved() && process.env.MOTIVATIONS_CAREER_LANDING_PUBLIC === 'true' &&
-    process.env.MOTIVATIONS_PAID_AI_ENABLED === 'true';
+    process.env.MOTIVATIONS_PAID_AI_ENABLED === 'true' &&
+    isCareerEconomicsApproved(process.env.MOTIVATIONS_CAREER_ECONOMICS_APPROVAL);
 }
 
 export function isCanonicalProductOrigin(value: string | undefined) {

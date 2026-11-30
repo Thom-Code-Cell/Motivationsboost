@@ -7,6 +7,7 @@ import { LandingNavigation } from './landing-navigation';
 import { ReleasedProductHome } from './released-product-home';
 import { publicPayrexxPlans } from '@/lib/server/public-payrexx-plans';
 import { applicationReviewCopy } from '@/lib/application-review-copy';
+import { freeStartCopy } from '@/lib/free-start-copy';
 import { ShieldCheck } from 'lucide-react';
 import './sites-landing.css';
 
@@ -166,7 +167,7 @@ export default function ProductHome() {
     <section className="section wrap" id="preise">
       <div className="section-heading"><p className="eyebrow">Preise</p><h2>Wähle den Zeitraum, der zu dir passt.</h2><p>Buchungen sind bis zur Verkaufsfreigabe geschlossen.</p></div>
       <div className="pricing">
-        <article><h3>Kostenloser Einstieg</h3><p className="price"><span>CHF</span> 0.00</p><p>Lokale Funktionen · 0 KI-Credits</p><Link className="button outline" href="/app">Kostenlos ausprobieren</Link></article>
+        <article><h3>Kostenloser Einstieg</h3><p className="price"><span>CHF</span> 0.00</p><p>{freeStartCopy.de.text}</p><Link className="button outline" href="/app">Kostenlos ausprobieren</Link></article>
         {Object.values(PLANS).map(plan => {
           const highlight = plan.id === 'monthly';
           return <article key={plan.id} className={highlight ? 'plan-highlight' : undefined}>
@@ -191,6 +192,7 @@ export default function ProductHome() {
         <details><summary>Kann ich mich beruflich neu orientieren?<i aria-hidden="true"></i></summary><p>Ja, im Produktkonzept ist Neuorientierung vorgesehen. Die Anwendung soll übertragbare Kompetenzen herausarbeiten und dir helfen, passende Rollen oder Branchen zu erkunden.</p></details>
         <details><summary>Werden meine Erfahrungen und Qualifikationen erfunden?<i aria-hidden="true"></i></summary><p>Die Entwürfe sollen sich auf deine Angaben und belegbaren Erfahrungen stützen. Prüfe alle Aussagen vor dem Versand und korrigiere unzutreffende Vorschläge.</p></details>
         <details><summary>{humanReview.question}<i aria-hidden="true"></i></summary><p>{humanReview.answer}</p></details>
+        <details><summary>{freeStartCopy.de.question}<i aria-hidden="true"></i></summary><p>{freeStartCopy.de.answer}</p></details>
         <details><summary>Wo werden meine Bewerbungsunterlagen gespeichert?<i aria-hidden="true"></i></summary><p>Persönliche Unterlagen sollen grundsätzlich lokal auf deinem Gerät gespeichert werden. Die endgültigen Angaben hängen von der technischen Abnahme ab.</p></details>
         <details><summary>Welche Daten werden an OpenAI übertragen?<i aria-hidden="true"></i></summary><p>Bei optionalen KI-Anfragen sollen nur die für die gewählte Aufgabe erforderlichen Angaben an den KI-Dienst übertragen werden. Die genauen Datenfelder, Bedingungen und Speicherfristen werden vor Veröffentlichung geprüft und dokumentiert.</p></details>
         <details><summary>Kann ich Motivationsboost kostenlos ausprobieren?<i aria-hidden="true"></i></summary><p>Ein kostenloser Einstieg ist vorgesehen. Welche Funktionen und Kontingente er umfasst, steht vor der kommerziellen Abnahme noch aus.</p></details>

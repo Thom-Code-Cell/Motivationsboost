@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { careerActionCredits, rankCareerJobs, type CareerDossier, type CareerJob } from '@/lib/career-assistant';
+import { careerActionCredits, rankCareerJobs, starterCareerActionCredits, type CareerDossier, type CareerJob } from '@/lib/career-assistant';
+import { billingWorkspacePath } from '@/lib/workspace-routes';
 import { careerChatHistory, careerChatTopics, careerMemoryKey, careerMessageSchema, careerProfileFields, emptyCareerMemory, jobRadarFrequencies, readCareerMemory, type CareerChatTopic, type CareerMemory } from '@/lib/career-memory';
 import { careerWorkspaceCopy } from '@/lib/career-workspace-copy';
 import { letterDraftInput, type LetterDraftInput } from '@/lib/letter-draft';
@@ -57,7 +58,8 @@ async function fetchJobs(profile: string, preferences: string, region: string): 
   return { results: rankCareerJobs(data.jobs, profile, preferences, region), sources: data.sources, omitted: data.omitted ?? 0 };
 }
 
-export function CareerWorkspace({ userId, language, documentLanguage, reviewNotice, onReviewChange, profileSettings, values, balance, paidPass, onJob, onSpend }: {
+export function CareerWorkspace({ userId, language, documentLanguage, reviewNotice, onReviewChange, profileSettings,
+  values, balance, paidPass, starterBalance, starterReady, paidExpansion, showPlans, onJob, onSpend }: {
   userId: string;
   language: ProductLocale;
   documentLanguage: ProductLocale;
@@ -67,6 +69,10 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
   values: LetterDraftInput;
   balance: number;
   paidPass: boolean;
+  starterBalance: number;
+  starterReady: boolean;
+  paidExpansion: boolean;
+  showPlans: boolean;
   onJob: (text: string) => void;
   onSpend: () => void;
 }) {
@@ -101,6 +107,11 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
   const lastRadarAttempt = useRef<string>();
   const preferences = searchPreferences(profile);
   const messages = memory?.messages ?? [];
+  const useStarter = starterReady && !paidPass;
+  const availableBalance = useStarter ? starterBalance : balance;
+  const chatCost = useStarter ? starterCareerActionCredits.chat : careerActionCredits.chat;
+  const canChat = paidPass || (useStarter && starterBalance >= chatCost);
+  const canUseAdvanced = useStarter || paidExpansion;
 
   useEffect(() => {
     let active = true;
@@ -232,7 +243,8 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
   async function generate(action: 'chat' | 'dossier') {
     const chat = action === 'chat';
     const consent = chat ? chatConsent : dossierConsent;
-    if (busy || !consent || !paidPass || balance < careerActionCredits[action] ||
+    const cost = chat ? chatCost : careerActionCredits.dossier;
+    if (busy || !consent || (chat ? !canChat : !paidPass) || availableBalance < cost ||
         (chat && (!draft.trim() || !memory)) ||
         (action === 'dossier' && !dossierInput.success)) return;
     const history = careerChatHistory(messages, draft, includeHistory);
@@ -242,8 +254,8 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
       const response = await fetch('/api/v2/career', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ action, language: chat ? language : documentLanguage, consent, creditCost: careerActionCredits[action],
-          ...(chat ? { topic, history, profile: includeProfile ? memory?.profile : undefined,
+        body: JSON.stringify({ action, language: chat ? language : documentLanguage, consent, creditCost: cost,
+          ...(chat ? { topic: canUseAdvanced ? topic : 'general', starter: useStarter || undefined, history, profile: includeProfile ? memory?.profile : undefined,
             writingPreference: includeStyle ? memory?.style : undefined } : { application: dossierInput.data }) }),
       });
       if (!response.ok) throw new Error();
@@ -342,10 +354,13 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
         {messages.map((message, index) => <li key={index} className={message.role === 'assistant' ? 'whitespace-pre-wrap break-words rounded bg-slate-100 p-2' : 'whitespace-pre-wrap break-words rounded border p-2'}>{message.text}</li>)}
       </ol>}
       {chatJobs && renderJobResults(chatJobs)}
-      {!paidPass ? <p className="text-sm">{locked}</p> : <fieldset disabled={busy || !memory} className="space-y-3">
-        <label className="block">{copy.topic}<select className={inputClass} value={topic} onChange={event => setTopic(event.target.value as CareerChatTopic)}>
+      {useStarter && <p className="text-sm" aria-live="polite">{copy.starter.replace('{n}', String(starterBalance))}</p>}
+      {!canChat ? <p className="text-sm">{useStarter ? copy.used : locked}
+        {showPlans && <> <a className="underline" href={billingWorkspacePath}>{copy.plans}</a></>}
+      </p> : <fieldset disabled={busy || !memory} className="space-y-3">
+        {canUseAdvanced && <label className="block">{copy.topic}<select className={inputClass} value={topic} onChange={event => setTopic(event.target.value as CareerChatTopic)}>
           {careerChatTopics.map((item, index) => <option key={item} value={item}>{copy.topics[index]}</option>)}
-        </select></label>
+        </select></label>}
         <label className="block">{copy.question}<textarea className={inputClass} rows={3} maxLength={2400} value={draft} onChange={event => { setDraft(event.target.value); setChatConsent(false); }} /></label>
         {[
           { label: copy.history, checked: includeHistory, change: setIncludeHistory, available: messages.length > 0 },
@@ -355,8 +370,8 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
           <input type="checkbox" checked={option.checked} onChange={event => { option.change(event.target.checked); setChatConsent(false); }} />{option.label}
         </label>)}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={chatConsent} onChange={event => setChatConsent(event.target.checked)} />{copy.consent}</label>
-        <button type="button" className={buttonClass} disabled={!draft.trim() || !chatConsent || balance < careerActionCredits.chat} onClick={() => void generate('chat')}>
-          {sendLabel} · {careerActionCredits.chat} Credits
+        <button type="button" className={buttonClass} disabled={!draft.trim() || !chatConsent || availableBalance < chatCost} onClick={() => void generate('chat')}>
+          {sendLabel} · {chatCost} {chatCost === 1 ? 'Credit' : 'Credits'}
         </button>
       </fieldset>}
     </div>
@@ -389,8 +404,9 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
       <button type="button" className={buttonClass} disabled={busy || (!preferences.trim() && !cv.trim() && !region.trim())} onClick={() => void search()}>{searchLabel}</button>
       {jobs && renderJobResults(jobs)}
       {jobs && !jobs.results.length && jobs.sources.some(source => source.available) && <p>{noJobs}</p>}
+      {canUseAdvanced && (paidPass || (useStarter && starterBalance > 0)) && <CareerMatchPanel language={language}
+        currentVacancy={values.job} balance={availableBalance} starter={useStarter} onSpend={onSpend} />}
       {paidPass && <>
-      <CareerMatchPanel language={language} currentVacancy={values.job} balance={balance} onSpend={onSpend} />
       <div className="space-y-2 border-t pt-4">
         {!dossierInput.success && <p className="text-sm">{requirements}</p>}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={dossierConsent} onChange={event => setDossierConsent(event.target.checked)} />{consentLabel}</label>

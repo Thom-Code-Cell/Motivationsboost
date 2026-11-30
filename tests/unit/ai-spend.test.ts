@@ -57,9 +57,9 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
     coordinator = new Pool({ connectionString: connection });
     await coordinator.query(`CREATE SCHEMA ${schema}`);
     mocks.pool = new Pool({ connectionString: connection, options: `-c search_path=${schema}` });
-    await mocks.pool.query('CREATE TABLE "user" (id text PRIMARY KEY, \"emailVerified\" boolean NOT NULL DEFAULT false)');
+    await mocks.pool.query('CREATE TABLE "user" (id text PRIMARY KEY, "emailVerified" boolean NOT NULL DEFAULT false, "createdAt" timestamptz NOT NULL DEFAULT now())');
     await mocks.pool.query("INSERT INTO \"user\" (id) VALUES ('synthetic-1'), ('synthetic-2')");
-    for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql', '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql', '017_free_start_credits.sql']) {
+    for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql', '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql', '017_free_start_credits.sql', '018_free_credit_debits.sql']) {
       await mocks.pool.query(readFileSync(`migrations/${file}`, 'utf8'));
     }
   });
@@ -134,7 +134,9 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
       const receipts = requests.flatMap(request => request.status === 'fulfilled' ? [request.value] : []);
       expect(receipts).toHaveLength(1);
       expect(await creditBalance('synthetic-2', false)).toBe(0);
-      await Promise.all([settleAiSpend(receipts[0], undefined, true), settleAiSpend(receipts[0], 400, true)]);
+      await settleAiSpend(receipts[0], undefined, true);
+      expect(await creditBalance('synthetic-2', false)).toBe(0);
+      await Promise.all([settleAiSpend(receipts[0], 0, true), settleAiSpend(receipts[0], 0, true)]);
       expect(await creditBalance('synthetic-2', false)).toBe(3);
       const requestId = randomUUID();
       const success = await reserveAiSpend('synthetic-2', requestId, 9000, charge);
@@ -146,7 +148,37 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
     } finally {
       // Keep scenarios independent, including the report expectations below.
       await db.query('DELETE FROM ai_free_start_credit_redemptions WHERE user_id = $1', ['synthetic-2']);
+      await db.query('DELETE FROM ai_free_start_credit_debits WHERE user_id = $1', ['synthetic-2']);
       await db.query("DELETE FROM ai_spend_reservations WHERE action = 'evidence' AND user_id = 'synthetic-2'");
+      await db.query('UPDATE ai_product_spend SET committed_micros = 0');
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('caps partial FREE spending under parallel requests and keeps credits consumed after a billed failure', async () => {
+    const db = mocks.pool!;
+    await db.query('INSERT INTO "user" (id, "emailVerified") VALUES ($1, true)', ['synthetic-free-chat']);
+    vi.stubEnv('MOTIVATIONS_PRODUCT_AI_MONTHLY_LIMIT_MICROS', '1000000');
+    vi.stubEnv('PUBLIC_SITE_LAUNCHED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://motivationsboost.th-analytica.com');
+    const charge = { credits: 1, sandbox: false, action: 'chat', starterOnly: true } as const;
+    try {
+      await expect(reserveAiSpend('synthetic-free-chat', randomUUID(), 10_001, charge)).rejects.toBeInstanceOf(AiSpendBlocked);
+      const requests = await Promise.allSettled(Array.from({ length: 8 }, () =>
+        reserveAiSpend('synthetic-free-chat', randomUUID(), 10_000, charge)));
+      const receipts = requests.flatMap(request => request.status === 'fulfilled' ? [request.value] : []);
+      expect(receipts).toHaveLength(3);
+      expect(await creditBalance('synthetic-free-chat', false)).toBe(0);
+      await settleAiSpend(receipts[0], 9900, true);
+      await settleAiSpend(receipts[0], 0, true);
+      await settleAiSpend(receipts[1], undefined, true);
+      expect(await creditBalance('synthetic-free-chat', false)).toBe(0);
+      await settleAiSpend(receipts[2], 0, true);
+      expect(await creditBalance('synthetic-free-chat', false)).toBe(1);
+    } finally {
+      await db.query('DELETE FROM ai_free_start_credit_debits WHERE user_id = $1', ['synthetic-free-chat']);
+      await db.query('DELETE FROM ai_spend_reservations WHERE user_id = $1', ['synthetic-free-chat']);
+      await db.query('DELETE FROM "user" WHERE id = $1', ['synthetic-free-chat']);
       await db.query('UPDATE ai_product_spend SET committed_micros = 0');
       vi.unstubAllEnvs();
     }

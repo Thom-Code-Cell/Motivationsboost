@@ -26,11 +26,18 @@ export async function GET(request: NextRequest) {
       LEFT JOIN ai_product_spend spend USING (month)`);
     const policy = await monthlyAiBudget(db, period.month, true);
     const paid = await paidCreditObligations(db, period.month);
+    const { rows: [schema] } = await db.query<{ ready: boolean }>(
+      "SELECT to_regclass('ai_free_start_credit_debits') IS NOT NULL AS ready",
+    );
     const { rows: costs } = await db.query(`
-      SELECT COALESCE(action, 'legacy') AS action, starter_credit AS free,
+      SELECT COALESCE(${schema.ready ? 'request_feature, ' : ''}action, 'legacy') AS action, starter_credit AS free,
+        count(*) AS requests,
+        COALESCE(SUM(CASE WHEN s.credits_restored THEN 0 ELSE ${schema.ready
+          ? 'coalesce((SELECT SUM(f.credits) FROM ai_free_start_credit_debits f WHERE f.spend_id = s.id), (SELECT SUM(p.credits) FROM ai_credit_debits p WHERE p.spend_id = s.id), CASE WHEN s.starter_credit THEN 3 ELSE 0 END)'
+          : 'coalesce((SELECT SUM(p.credits) FROM ai_credit_debits p WHERE p.spend_id = s.id), CASE WHEN s.starter_credit THEN 3 ELSE 0 END)'} END), 0) AS credits_used,
         COALESCE(SUM(reserved_micros) FILTER (WHERE actual_micros IS NULL), 0) AS pending_micros,
         COALESCE(SUM(actual_micros::bigint + cost_overrun_micros), 0) AS actual_micros
-      FROM ai_spend_reservations WHERE product_month = $1
+      FROM ai_spend_reservations s WHERE product_month = $1
       GROUP BY 1, 2 ORDER BY 1, 2`, [period.month]);
     const paidObligationMicros = paid.outstanding * chfMicrosPerCredit + await provisionalLiability(db, period.month);
     await db.query('COMMIT');

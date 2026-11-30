@@ -13,6 +13,7 @@ import { weeklyCheckoutCopy } from '@/lib/product-weekly-copy';
 import { releasedLandingCopy } from '@/lib/released-landing-copy';
 import { careerLandingCopy } from '@/lib/career-landing-copy';
 import { applicationReviewCopy } from '@/lib/application-review-copy';
+import { freeStartCopy } from '@/lib/free-start-copy';
 import { LandingNavigation } from './landing-navigation';
 
 const languageNames = { de: 'Deutsch', en: 'English', fr: 'Français', it: 'Italiano' };
@@ -45,6 +46,7 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
   ];
   const careerCopy = career ? careerLandingCopy[locale] : undefined;
   const review = applicationReviewCopy[locale];
+  const free = freeStartCopy[locale];
   return <div id="start" lang={locale} className="motivationsboost-landing">
     <a className="skip" href="#inhalt">{copy.skip}</a>
     <LandingNavigation showGuides={false} fixedLocale={fixedLocale} />
@@ -93,7 +95,7 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
           {offers.length > 0 && <p>{copy.creditsExplanation}</p>}
         </div>
         <div className="pricing">
-          <article><h3>FREE</h3><p className="price"><span>CHF</span> 0.00</p><p>{copy.freeDescription}</p><Link className="button outline" href="/app">{copy.free}</Link></article>
+          <article><h3>FREE</h3><p className="price"><span>CHF</span> 0.00</p><p>{copy.freeDescription}</p><p>{free.text}</p><Link className="button outline" href="/app">{copy.free}</Link></article>
           {offers.map(id => {
             const plan = PLANS[id];
             const label = id === 'weekly' ? weekly.title : id === 'poweruser' ? plan.label : plans[id];
@@ -114,6 +116,10 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
         <details className="mt-3 rounded-lg border p-4">
           <summary className="cursor-pointer font-semibold">{review.question}</summary>
           <p className="mt-2 max-w-2xl">{review.answer}</p>
+        </details>
+        <details className="mt-3 rounded-lg border p-4">
+          <summary className="cursor-pointer font-semibold">{free.question}</summary>
+          <p className="mt-2 max-w-2xl">{free.answer}</p>
         </details>
       </section>
     </main>

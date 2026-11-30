@@ -8,6 +8,7 @@ import { callOpenAI, getOpenAIKey, hasCurrentAiApproval, OpenAIRequestError } fr
 import { creditStatus, InsufficientCredits } from '@/lib/server/ai-credits';
 import { isInternalTestMode } from '@/lib/server/internal-test';
 import { letterCredits } from '@/lib/plans';
+import { isCareerEconomicsApproved } from '@/lib/career-economics';
 import { publicProductApproved } from '@/lib/public-product';
 import { isRequestOriginAllowed } from '@/lib/security';
 import { guidedLetter, letterDraftInput, prepareExternalDraftInput } from '@/lib/letter-draft';
@@ -35,7 +36,9 @@ export async function GET() {
   try { uid = (await requireAppSession()).user.id; }
   catch { return NextResponse.json({ available: false }, { ...noStore, status: 401 }); }
   try {
-    return NextResponse.json({ available: Boolean(paidAiModel()), cost: letterCredits, ...await creditStatus(uid, sandbox()) }, noStore);
+    return NextResponse.json({ available: Boolean(paidAiModel()), cost: letterCredits,
+      paidExpansion: isCareerEconomicsApproved(process.env.MOTIVATIONS_CAREER_ECONOMICS_APPROVAL),
+      ...await creditStatus(uid, sandbox()) }, noStore);
   } catch {
     return NextResponse.json({ available: false, cost: letterCredits, balance: null }, { ...noStore, status: 503 });
   }

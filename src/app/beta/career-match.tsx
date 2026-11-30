@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { careerActionCredits } from '@/lib/career-assistant';
+import { careerActionCredits, starterCareerActionCredits } from '@/lib/career-assistant';
 import { careerMatchInput, matchEvidenceLevels, matchPriorities, type CareerMatch } from '@/lib/career-match';
 import type { ProductLocale } from '@/lib/product-locale';
 
@@ -12,8 +12,8 @@ const labels = {
   it: ['Analisi dell’offerta con riscontri', 'Estratto dell’annuncio', 'Esperienze e riscontri', 'Usa l’annuncio dell’area di lavoro', 'OpenAI può elaborare questi estratti per l’analisi.', 'Analizza', 'L’analisi è al momento indisponibile.', 'Copertura dei riscontri', 'Requisito obbligatorio · 3 punti. Altri criteri · 1 punto. I riscontri parziali contano per metà.', 'Nessun requisito verificabile trovato.', ['Obbligatorio', 'Preferenziale', 'Non specificato'], ['Supportato', 'Parzialmente supportato', 'Nessun riscontro nell’estratto']],
 } as const;
 
-export function CareerMatchPanel({ language, currentVacancy, balance, onSpend }: {
-  language: ProductLocale; currentVacancy: string; balance: number; onSpend: () => void;
+export function CareerMatchPanel({ language, currentVacancy, balance, starter, onSpend }: {
+  language: ProductLocale; currentVacancy: string; balance: number; starter: boolean; onSpend: () => void;
 }) {
   const [title, vacancyLabel, evidenceLabel, useVacancy, consentLabel, analyse, unavailable, score, formula, noRequirements, priorities, levels] = labels[language];
   const [vacancy, setVacancy] = useState('');
@@ -23,9 +23,10 @@ export function CareerMatchPanel({ language, currentVacancy, balance, onSpend }:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const excerpts = careerMatchInput.safeParse({ vacancy, evidence });
+  const credits = starter ? starterCareerActionCredits.match : careerActionCredits.match;
 
   async function run() {
-    if (!excerpts.success || !consent || busy || balance < careerActionCredits.match) return;
+    if (!excerpts.success || !consent || busy || balance < credits) return;
     setBusy(true);
     setError(false);
     setAssessment(undefined);
@@ -33,7 +34,7 @@ export function CareerMatchPanel({ language, currentVacancy, balance, onSpend }:
       const response = await fetch('/api/v2/career', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ action: 'match', language, consent, creditCost: careerActionCredits.match, excerpts: excerpts.data }),
+        body: JSON.stringify({ action: 'match', language, consent, creditCost: credits, starter: starter || undefined, excerpts: excerpts.data }),
       });
       if (!response.ok) throw new Error('Job analysis unavailable');
       setAssessment((await response.json() as { assessment: CareerMatch }).assessment);
@@ -60,7 +61,7 @@ export function CareerMatchPanel({ language, currentVacancy, balance, onSpend }:
         <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />{consentLabel}
       </label>
       <button type="button" className="rounded border px-3 py-2 disabled:opacity-50" onClick={() => void run()}
-        disabled={!excerpts.success || !consent || balance < careerActionCredits.match}>{analyse} · {careerActionCredits.match} Credits</button>
+        disabled={!excerpts.success || !consent || balance < credits}>{analyse} · {credits} Credits</button>
     </fieldset>
     {error && <p role="alert">{unavailable}</p>}
     {assessment && <div className="space-y-2" aria-live="polite">

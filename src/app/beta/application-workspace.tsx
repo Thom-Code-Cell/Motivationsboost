@@ -5,6 +5,7 @@ import { createAuthClient } from 'better-auth/react';
 import { Applications } from './applications';
 import { ProductLanguagePicker, useProductLanguage } from '@/components/product-language';
 import { authCopy } from '@/lib/product-auth-copy';
+import { freeStartCopy } from '@/lib/free-start-copy';
 import { legalCopy } from '@/lib/legal-translations';
 import { productDraftCopy } from '@/lib/product-draft-copy';
 import { isProductLocale, productLanguageHeader, productLocales, type ProductLocale } from '@/lib/product-locale';
@@ -29,7 +30,8 @@ const auth = createAuthClient();
 const fields = ['cv', 'job', 'motivation', 'example', 'contribution'] as const;
 type Field = typeof fields[number];
 type BetaUser = { id: string; name?: string | null; email?: string | null };
-type CreditQuote = { available: boolean; cost: number; balance: number | null; paidBalance?: number; starterBalance?: number; paidPass?: boolean };
+type CreditQuote = { available: boolean; cost: number; balance: number | null; paidBalance?: number; starterBalance?: number;
+  starterFlexible?: boolean; paidPass?: boolean; paidExpansion?: boolean };
 const creditCopy = {
   de: { cost: 'KI-Belegauswahl für', balance: 'Verfügbare Credits', unavailable: 'KI-Belegauswahl derzeit nicht verfügbar.', low: 'Dein Guthaben reicht für diese KI-Aktion nicht aus.', consent: 'Ich erlaube die Übermittlung meiner aufbereiteten Eingaben an OpenAI. Entferne zuvor unnötige personenbezogene Angaben.', action: 'KI-Belegauswahl starten', noTopUp: 'Deine lokalen Unterlagen bleiben zugänglich. Es werden keine Credits automatisch nachgekauft.' },
   en: { cost: 'AI evidence selection for', balance: 'Available credits', unavailable: 'AI evidence selection is currently unavailable.', low: 'Your balance is too low for this AI action.', consent: 'I allow my prepared inputs to be sent to OpenAI. Remove personal details that are unnecessary for the draft.', action: 'Start AI evidence selection', noTopUp: 'Your local documents remain accessible. Credits are never purchased automatically.' },
@@ -134,7 +136,10 @@ function AuthenticatedBetaPage({ android, billing, deletionRequested }: { androi
       finally { setBusy(false); }
     }}>
       <p>{mode === 'reset' ? words.resetIntro : words.intro}</p>
-      {mode === 'signup' && <label className="block space-y-1"><span>{words.name}</span><input required maxLength={100} autoComplete="name" value={name} onChange={e => setName(e.target.value)} className="w-full rounded-lg border p-3 text-slate-900" /></label>}
+      {mode === 'signup' && <>
+        <p className="text-sm">{freeStartCopy[locale].text}</p>
+        <label className="block space-y-1"><span>{words.name}</span><input required maxLength={100} autoComplete="name" value={name} onChange={e => setName(e.target.value)} className="w-full rounded-lg border p-3 text-slate-900" /></label>
+      </>}
       <label className="block space-y-1"><span>{words.email}</span><input required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className="w-full rounded-lg border p-3 text-slate-900" /></label>
       {mode !== 'reset' && <label className="block space-y-1"><span>{words.password} {mode === 'signup' && words.passwordLength}</span><input required minLength={mode === 'signup' ? 12 : 1} maxLength={128} type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} className="w-full rounded-lg border p-3 text-slate-900" /></label>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
@@ -202,6 +207,7 @@ function BillingWorkspace({ user, onSignOut }: { user: BetaUser; onSignOut: () =
         <button className="underline" onClick={onSignOut}>{copy.signOut}</button>
       </div>
     </div>
+    <p className="text-sm">{freeStartCopy[locale].answer}</p>
     <WeeklyTestCheckout />
     <SubscriptionCheckout />
   </main>;
@@ -449,6 +455,8 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       documentLanguage={documentLanguage} reviewNotice={reviewNotice} onReviewChange={setReviewNotice}
       profileSettings={<ApplicationReviewSettings {...reviewEditor} />}
       values={{ ...values, evidence: evidence.filter(item => item.text.trim()) }} paidPass={quote?.paidPass === true} balance={quote?.paidBalance ?? 0}
+      starterBalance={quote?.starterBalance ?? 0} starterReady={quote?.starterFlexible === true && quote.available}
+      paidExpansion={quote?.paidExpansion === true} showPlans={!android}
       onJob={job => {
         setValues(current => ({ ...current, job }));
         document.getElementById('application-job')?.focus();

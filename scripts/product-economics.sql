@@ -7,7 +7,7 @@ WITH months AS (
 ), offers(plan) AS (
   VALUES ('free'), ('weekly'), ('monthly'), ('yearly'), ('poweruser'), ('credits_small'), ('credits_large'), ('portfolio')
 ), debit_totals AS (
-  SELECT s.id, s.product_month AS month, s.actual_micros, s.reserved_micros,
+  SELECT s.id, s.product_month AS month, s.actual_micros::bigint + s.cost_overrun_micros AS actual_micros, s.reserved_micros,
     sum(d.credits) AS credits
   FROM ai_spend_reservations s JOIN ai_credit_debits d ON d.spend_id = s.id
   WHERE s.product_month IN (SELECT month FROM months)
@@ -18,6 +18,12 @@ WITH months AS (
     sum(CASE WHEN t.actual_micros IS NULL THEN t.reserved_micros::numeric * d.credits / t.credits ELSE 0 END) AS unresolved
   FROM debit_totals t JOIN ai_credit_debits d ON d.spend_id = t.id
   GROUP BY t.month, d.plan
+  UNION ALL
+  SELECT s.product_month, 'free', sum(coalesce(s.actual_micros::bigint + s.cost_overrun_micros, 0)),
+    sum(CASE WHEN s.actual_micros IS NULL THEN s.reserved_micros ELSE 0 END)
+  FROM ai_spend_reservations s
+  WHERE s.starter_credit AND s.product_month IN (SELECT month FROM months)
+  GROUP BY s.product_month
 ), totals AS (
   SELECT m.month, o.plan,
     coalesce(sum(p.amount_micros) FILTER (WHERE p.category = 'net_sales'), 0) AS sales,
@@ -45,10 +51,45 @@ WITH months AS (
   SELECT *, sales - reversals AS net_revenue,
     sales - reversals - payment_fees - acquisition - support - operations - ai AS operating_result
   FROM combined
+), free_cohort AS (
+  SELECT m.month, count(u.id) AS registered, count(u.id) FILTER (WHERE u."emailVerified") AS verified,
+    count(u.id) FILTER (WHERE u."emailVerified" AND EXISTS (
+      SELECT 1 FROM payment_orders p WHERE p.user_id = u.id AND NOT p.sandbox AND p.status = 'paid'
+        AND p.currency = 'CHF' AND p.payrexx_transaction_id IS NOT NULL AND p.accepted_terms_at IS NOT NULL
+    )) AS converted
+  FROM months m LEFT JOIN "user" u ON
+    (u."createdAt" AT TIME ZONE 'Europe/Zurich')::date >= m.month
+    AND (u."createdAt" AT TIME ZONE 'Europe/Zurich')::date < m.month + interval '1 month'
+  GROUP BY m.month
+), free_usage AS (
+  SELECT s.product_month AS month, count(DISTINCT s.user_id) AS users,
+    coalesce(sum(d.credits), 0) + count(r.spend_id) * 3 AS credits
+  FROM ai_spend_reservations s
+  LEFT JOIN ai_free_start_credit_debits d ON d.spend_id = s.id
+  LEFT JOIN ai_free_start_credit_redemptions r ON r.spend_id = s.id
+  WHERE s.starter_credit AND NOT s.credits_restored AND s.product_month IN (SELECT month FROM months)
+  GROUP BY s.product_month
+), payment_customers AS (
+  SELECT m.month, COALESCE(p.plan, 'portfolio') AS purchase_plan, count(DISTINCT p.user_id) AS buyers
+  FROM months m JOIN payment_orders p ON
+    (coalesce(p.provider_confirmed_at, p.updated_at) AT TIME ZONE 'Europe/Zurich')::date >= m.month
+    AND (coalesce(p.provider_confirmed_at, p.updated_at) AT TIME ZONE 'Europe/Zurich')::date < m.month + interval '1 month'
+  WHERE NOT p.sandbox AND p.status = 'paid' AND p.currency = 'CHF'
+    AND p.payrexx_transaction_id IS NOT NULL AND p.accepted_terms_at IS NOT NULL
+  GROUP BY GROUPING SETS ((m.month, p.plan), (m.month))
 )
 SELECT m.month, plan, postings, net_revenue AS revenue_chf_micros, payment_fees AS payment_fee_chf_micros,
   acquisition AS acquisition_chf_micros, support AS support_chf_micros, operations AS operations_chf_micros,
   new_paying_customers, round(acquisition / nullif(new_paying_customers, 0)) AS acquisition_per_new_payer_chf_micros,
+  round(net_revenue / nullif(new_paying_customers, 0)) AS revenue_per_new_payer_chf_micros,
+  coalesce(buyers.buyers, 0) AS transacting_customers,
+  round(net_revenue / nullif(buyers.buyers, 0)) AS revenue_per_transacting_customer_chf_micros,
+  CASE WHEN plan IN ('free','portfolio') THEN f.registered END AS free_registrations,
+  CASE WHEN plan IN ('free','portfolio') THEN f.verified END AS verified_free_registrations,
+  CASE WHEN plan IN ('free','portfolio') THEN f.converted END AS converted_free_registrations,
+  CASE WHEN plan IN ('free','portfolio') THEN round(100.0 * f.converted / nullif(f.verified, 0), 2) END AS free_verified_conversion_pct,
+  CASE WHEN plan IN ('free','portfolio') THEN coalesce(u.credits, 0) END AS free_credits_used,
+  CASE WHEN plan IN ('free','portfolio') THEN round(free.free_ai / nullif(u.users, 0)) END AS free_ai_cost_per_active_free_user_micros,
   shared AS shared_chf_micros, round(ai) AS ai_chf_micros, round(ai_unresolved) AS ai_unresolved_chf_micros,
   CASE WHEN net_revenue > 0 THEN round(100 * operating_result / net_revenue, 2) END AS operating_margin_pct,
   round(operating_result - shared) AS result_after_shared_chf_micros,
@@ -63,4 +104,8 @@ SELECT m.month, plan, postings, net_revenue AS revenue_chf_micros, payment_fees 
   acquisition > new_paying_customers * 1000000 AS acquisition_above_start_scenario,
   c.month IS NOT NULL AS operator_closed
 FROM margins m LEFT JOIN product_economic_closes c ON c.month = m.month
+LEFT JOIN free_cohort f ON f.month = m.month
+LEFT JOIN free_usage u ON u.month = m.month
+LEFT JOIN (SELECT month, ai AS free_ai FROM by_plan WHERE plan = 'free') free ON free.month = m.month
+LEFT JOIN payment_customers buyers ON buyers.month = m.month AND buyers.purchase_plan = m.plan
 ORDER BY m.month DESC, CASE WHEN plan = 'portfolio' THEN 0 ELSE 1 END, plan;

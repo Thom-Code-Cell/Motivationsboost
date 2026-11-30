@@ -21,7 +21,8 @@ function createAuth() {
   const confirmDeletionByEmail = production || emailDeliveryConfigured();
   return betterAuth({
     database: databasePool(), secret, baseURL,
-    rateLimit: { enabled: true, storage: 'database', modelName: 'rateLimit' },
+    rateLimit: { enabled: true, storage: 'database', modelName: 'rateLimit',
+      customRules: { '/sign-up/email': { window: 600, max: 5 } } },
     emailAndPassword: {
       enabled: true,
       requireEmailVerification,

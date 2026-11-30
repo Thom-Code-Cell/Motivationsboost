@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod/v3';
-import { careerActionCredits, createDossier } from '@/lib/career-assistant';
+import { careerActionCredits, createDossier, starterCareerActionCredits } from '@/lib/career-assistant';
+import { isCareerEconomicsApproved } from '@/lib/career-economics';
 import { careerMatchInput, gradeCareerMatch, matchInstructions, matchOutputFormat } from '@/lib/career-match';
 import { careerChatTopics, careerMessageSchema, careerProfileSchema } from '@/lib/career-memory';
 import { letterDraftInput, prepareExternalDraftInput, redactDraftText } from '@/lib/letter-draft';
@@ -20,6 +21,7 @@ const shared = {
   language: z.enum(productLocales),
   consent: z.literal(true),
   creditCost: z.number().int(),
+  starter: z.literal(true).optional(),
 };
 const inputSchema = z.discriminatedUnion('action', [
   z.object({ ...shared, action: z.literal('chat'),
@@ -74,13 +76,16 @@ export async function POST(request: NextRequest) {
   const values = parsed.data;
   const chat = values.action === 'chat';
   if (chat && values.history.at(-1)?.role !== 'user') return failure('invalid_input', 400);
-  const credits = careerActionCredits[values.action];
+  const starter = (values.action === 'chat' || values.action === 'match') && values.starter === true;
+  const credits = starter ? starterCareerActionCredits[values.action] : careerActionCredits[values.action];
   if (values.creditCost !== credits) return failure('invalid_input', 409);
   const match = values.action === 'match';
+  const paidExpansion = isCareerEconomicsApproved(process.env.MOTIVATIONS_CAREER_ECONOMICS_APPROVAL);
+  if (!starter && !paidExpansion && (match || (chat && values.topic !== 'general'))) return failure('economics_unavailable', 503);
   const instructions = chat ? chatInstructions + '\n' + topicInstructions[values.topic] : match ? matchInstructions : selectionInstructions;
   const outputLimit = chat ? 480 : match ? 1500 : 128;
   const format = chat ? undefined : match ? matchOutputFormat : selectionFormat;
-  const toolEnabled = chat && values.topic === 'general';
+  const toolEnabled = chat && (starter || paidExpansion) && values.topic === 'general';
   const localBank = values.action === 'dossier' ? letterEvidence(values.application) : [];
   const safeApplication = values.action === 'dossier' ? prepareExternalDraftInput(values.application) : null;
   const excerpts = match ? { vacancy: redactDraftText(values.excerpts.vacancy), evidence: redactDraftText(values.excerpts.evidence) } : null;
@@ -104,7 +109,8 @@ export async function POST(request: NextRequest) {
   let spend: string;
   try {
     spend = await reserveAiSpend(session.user.id, requestId.data, amount,
-      { credits, sandbox: false, startCreditEligible: false, requiresPaidPass: true, action: match ? 'chat' : values.action });
+      { credits, sandbox: false, startCreditEligible: starter, starterOnly: starter, requiresPaidPass: !starter,
+        action: match ? 'chat' : values.action, ...(match && { feature: 'match' as const }) });
   } catch (error) {
     if (error instanceof PaidPassRequired) return failure('paid_pass_required', 403);
     if (error instanceof InsufficientCredits) return failure('insufficient_credits', 429);

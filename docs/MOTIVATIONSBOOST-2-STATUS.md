@@ -22,6 +22,8 @@ In der EU bestimmt Art. 22 DSGVO, unter welchen Voraussetzungen ausschliesslich 
 
 ## Wirtschaftlichkeit
 
+Die aktuelle Funktions- und Tarifmatrix, die FREE-Verbrauchsregeln und der Prüfpfad für die Freigabe stehen in der [Wirtschaftlichkeitsmatrix](./MOTIVATIONSBOOST-2-ECONOMICS.md).
+
 Chat und Stellenanalyse verwenden die bestehenden Berechtigungen und reservieren vor dem Provideraufruf je zwei Credits. Die Bewerbungsmappe verwendet sechs Credits und die Belegauswahl für das einzelne Schreiben weiterhin drei. Der Tarifcode reserviert höchstens CHF 0.01 pro eingesetztem Credit für KI. Der effektive, anhand der Token berechnete Betrag kann tiefer sein. Bei unklarem Providerverbrauch bleibt die Reserve offen. Die Suche selbst nutzt keine kostenpflichtige Such-API. Datenbank-, Hosting-, Support- und Zahlungsgebühren sind in der folgenden Modellrechnung offen.
 
 | Angebot | Öffentlicher Preis | KI-Reservierungsobergrenze aus dem vollen Kontingent |

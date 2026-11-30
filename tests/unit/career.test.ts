@@ -81,7 +81,7 @@ it('assembles editable documents from the applicant text and selected IDs', asyn
 
 it('executes only a validated job search after reserving the single provider call', async () => {
   const chat = {
-    action: 'chat', language: 'de', creditCost: 2, consent: true, topic: 'general',
+    action: 'chat', language: 'de', creditCost: 1, consent: true, topic: 'general', starter: true,
     cv: 'Legacy CV field must never reach the provider',
     history: [{ role: 'user', text: 'Suche Stellen für Disposition in Bern.' }],
   };
@@ -97,6 +97,7 @@ it('executes only a validated job search after reserving the single provider cal
   expect(mocks.provider).toHaveBeenCalledTimes(1);
   expect(mocks.provider.mock.calls[0][1].input).not.toContain(chat.cv);
   expect(mocks.reserve.mock.invocationCallOrder[0]).toBeLessThan(mocks.provider.mock.invocationCallOrder[0]);
+  expect(mocks.reserve.mock.calls[0][3]).toMatchObject({ starterOnly: true, requiresPaidPass: false, credits: 1 });
   expect(mocks.search).toHaveBeenCalledExactlyOnceWith('Disposition', 'Bern', 'de');
   expect(mocks.settle).toHaveBeenLastCalledWith('synthetic-receipt', expect.any(Number), false);
 
@@ -106,6 +107,19 @@ it('executes only a validated job search after reserving the single provider cal
   expect((await POST(request(chat))).status).toBe(502);
   expect(mocks.search).toHaveBeenCalledTimes(1);
   expect(mocks.settle).toHaveBeenLastCalledWith('synthetic-receipt', expect.any(Number), true);
+});
+
+it('blocks an unapproved paid expansion before reservation and identifies a FREE match as three credits', async () => {
+  const match = {
+    action: 'match', language: 'de', consent: true, creditCost: 2,
+    excerpts: { vacancy: 'Wir suchen Logistiker mit Dispositionserfahrung.', evidence: 'Synthetischer Nachweis über Disposition.' },
+  };
+  expect((await POST(request(match))).status).toBe(503);
+  expect(mocks.reserve).not.toHaveBeenCalled();
+  mocks.provider.mockResolvedValueOnce(Response.json({ status: 'completed', output_text: '{"requirements":[]}',
+    usage: { input_tokens: 600, output_tokens: 60 } }));
+  expect((await POST(request({ ...match, starter: true, creditCost: 3 }))).status).toBe(200);
+  expect(mocks.reserve.mock.calls[0][3]).toMatchObject({ starterOnly: true, feature: 'match', credits: 3 });
 });
 
 it('scores only requirements quoted from the vacancy and downgrades fabricated evidence', () => {
