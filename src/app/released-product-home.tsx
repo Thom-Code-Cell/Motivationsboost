@@ -136,6 +136,13 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
           </div>
         </section>
       </>}
+      <section className="section sand" aria-labelledby="vision-title">
+        <div className="wrap">
+          <h2 id="vision-title" className="max-w-3xl">{copy.vision.title}</h2>
+          <p className="mt-3 max-w-2xl">{copy.vision.body}</p>
+          <p className="mt-4 max-w-2xl"><strong>{copy.vision.principle}</strong></p>
+        </div>
+      </section>
       <section className="section dark" id="datenschutz">
         <div className="wrap split privacy">
           <figure className="media landscape" data-slot="privacy">
