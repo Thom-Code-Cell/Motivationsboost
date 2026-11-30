@@ -1,4 +1,6 @@
 import { productAbout, productLanguageAlternates, productOrigin, productReleasedOn, productSupportEmail, publicProductApproved } from '@/lib/public-product';
+import { freeStartCredits } from '@/lib/plans';
+import { publicPayrexxPlans } from '@/lib/server/public-payrexx-plans';
 
 export function GET() {
   if (!publicProductApproved()) return new Response(null, { status: 404 });
@@ -10,8 +12,9 @@ export function GET() {
     canonical: productOrigin + '/',
     sources: { productFacts: productAbout, privacy: productOrigin + '/datenschutz', terms: productOrigin + '/agb', reference: 'https://th-analytica.com/referenzen#motivationsboost' },
     landingPages: productLanguageAlternates,
-    offer: { name: 'FREE', price: 0, currency: 'CHF', aiCredits: 0, externalAI: false, paidCheckoutAvailable: false },
-    features: ['Local application tracking and document storage', 'On-device OCR for supported photos and PDFs', 'Optional import of publicly accessible HTTPS job listings', 'Editable guided cover-letter draft and export', 'Local backup and restore'],
+    offer: { name: 'FREE', price: 0, currency: 'CHF', aiCredits: freeStartCredits, aiCreditsRenew: false,
+      verifiedEmailRequired: true, externalAI: true, externalAIRequiresConsent: true, paidCheckoutAvailable: publicPayrexxPlans().length > 0 },
+    features: ['Local application tracking and document storage', 'On-device OCR for supported photos and PDFs', 'Optional import of publicly accessible HTTPS job listings', 'Editable guided cover-letter draft and export', 'Optional visible request for human review in application documents', 'Local backup and restore'],
     support: productSupportEmail,
     governance: productOrigin + '/.well-known/ai-governance.json',
   });

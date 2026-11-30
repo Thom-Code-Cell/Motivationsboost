@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ContactEmail, TH_ANALYTICA_URL } from '@/components/legal-content';
 import { productAbout, productOrigin, productSummary, publicProductApproved, publicProductSchema, productReleasedOn } from '@/lib/public-product';
+import { freeStartCopy } from '@/lib/free-start-copy';
 
 export function generateMetadata(): Metadata {
   const approved = publicProductApproved();
@@ -31,7 +32,7 @@ export default function ProductAboutPage() {
     <section className="space-y-2">
       <h2 className="text-xl font-semibold">Was die Anwendung unterstützt</h2>
       <p>Du kannst Bewerbungen mit Stellenlink und Status festhalten. Aus deinen Angaben erstellt die Anwendung einen bearbeitbaren Briefentwurf und bietet einen Text-Download an.</p>
-      <p>FREE kostet CHF 0.00 und arbeitet mit einer geführten Vorlage ohne externe KI. Du kannst Text aus unterstützten Fotos und PDFs lokal erkennen, einen zugänglichen Stellenlink importieren und den Entwurf vor der Weitergabe prüfen.</p>
+      <p>FREE kostet CHF 0.00. Die geführte Vorlage und die Texterkennung für unterstützte Fotos und PDFs laufen lokal. {freeStartCopy.de.text}</p>
     </section>
     <section className="space-y-2">
       <h2 className="text-xl font-semibold">Wo deine Daten bleiben</h2>
@@ -42,7 +43,7 @@ export default function ProductAboutPage() {
     <section className="space-y-2">
       <h2 className="text-xl font-semibold">Betreiber und Quellen</h2>
       <p>Verantwortlich ist <a className="underline" href={TH_ANALYTICA_URL}>TH Analytica</a>. Fragen zum Produkt beantwortet <ContactEmail />.</p>
-      <p className="text-sm">Redaktioneller Stand 26. November 2026.</p>
+      <p className="text-sm">Redaktioneller Stand 30. November 2026.</p>
       <div className="flex flex-wrap gap-4">
         <Link className="underline" href="/impressum">Impressum</Link>
         <Link className="underline" href="/agb">Nutzungsbedingungen</Link>

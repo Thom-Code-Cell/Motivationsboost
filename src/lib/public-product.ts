@@ -7,7 +7,7 @@ export const productAbout = productOrigin + '/about';
 export const productSummary = 'Motivationsboost von TH Analytica unterstützt dich beim Entwerfen eines Motivationsschreibens und beim Organisieren deiner Bewerbungen.';
 export const productLanguagePaths = { de: '/', en: '/en', fr: '/fr', it: '/it' } as const;
 export const productLanguageAlternates = { ...Object.fromEntries(Object.entries(productLanguagePaths).map(([language, path]) => [language, productOrigin + path])), 'x-default': productOrigin + '/' };
-export const productReleasedOn = '2026-11-26';
+export const productReleasedOn = '2026-11-30';
 
 const productSearchCopy = {
   de: ['Motivationsboost | Bewerbungen organisieren und Motivationsschreiben erstellen', 'Organisiere Bewerbungen, lies Fotos und PDFs lokal aus und erstelle einen bearbeitbaren Briefentwurf. Kostenlos mit Motivationsboost von TH Analytica.'],

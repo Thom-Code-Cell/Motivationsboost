@@ -7,7 +7,7 @@ export function GET() {
     '',
     '> Kostenloser Bewerbungsarbeitsbereich von TH Analytica für Stellensuchende. Lokale Ablage, OCR für unterstützte Dateien und ein bearbeitbarer Briefentwurf aus eigenen Angaben.',
     '',
-    'FREE kostet CHF 0.00 und verwendet keine externe KI. Stand ' + productReleasedOn + '.',
+    'FREE kostet CHF 0.00. Nach E-Mail-Bestätigung sind einmalig 3 KI-Credits für ausdrücklich gestartete Aktionen vorgesehen. Stand ' + productReleasedOn + '.',
     '',
     `- [Über Motivationsboost](${productAbout})`,
     ...Object.entries(productLanguageAlternates).filter(([language]) => language !== 'x-default').map(([language, url]) => `- [${language.toUpperCase()}](${url})`),

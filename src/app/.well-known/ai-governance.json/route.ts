@@ -12,7 +12,8 @@ export function GET() {
     approval: 'Users operate their own workspace and choose what to export or share.',
     autonomousActionsOffered: [],
     excludedActions: ['Accessing private applications', 'Registering or operating accounts for users', 'Sending applications', 'Placing orders or making payments'],
-    security: { privateData: 'Authenticated application routes', paidCheckout: 'Disabled for FREE', externalAI: 'Disabled for FREE' },
+    security: { privateData: 'Authenticated application routes', paidCheckout: 'Explicit opt-in only',
+      externalAI: 'Explicit opt-in and available credit required, including for one-time FREE credits' },
     privacy: productOrigin + '/datenschutz',
   });
 }
