@@ -1,5 +1,7 @@
 # Erfolgsmessung und interne Kennzahlen
 
+Der produktive Aktivierungs- und Dateneingangsnachweis steht im [Abnahmeprotokoll](MOTIVATIONSBOOST-2-ABNAHME-20261130.md). Dieses Dokument beschreibt die Architektur und den Stand vor der Produktivabnahme.
+
 ## Website-Messung
 
 Der Browser lädt Vercel Web Analytics und Speed Insights nur auf freigegebenen öffentlichen Seiten, nur in der Produktionsumgebung und nur nach der optionalen Einwilligung. Die Schaltfläche am Seitenende speichert oder widerruft die Auswahl im Browser. Der technische Filter verwirft private Pfade, bereinigt URL-Parameter und Fragmente und lässt bei fremden Referrern ausschliesslich die Herkunft auf Origin-Ebene zu. Der HTTP-Referrer wird ebenfalls auf die Origin reduziert. Speed Insights verwendet eine Stichprobe von 10 %. Die SDKs empfangen keine Konto-, Bewerbungs-, Dokument-, Chat- oder Zahlungspayloads. [Vercel Web Analytics](https://vercel.com/docs/analytics).

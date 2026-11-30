@@ -1,6 +1,6 @@
 # Motivationsboost 2.0 – Produktionsfreigabe
 
-Stand 30. November 2026. Der öffentliche Arbeitsbereich ist verfügbar. Die vollständige 2.0-Freigabe ist gesperrt, bis die Abnahmekriterien unten erfüllt sind. Bestehende Preise und der laufende Payrexx-Zahlungsverkehr bleiben bestehen.
+Die folgende Checkliste beschreibt Vorbereitung und Wiederholbarkeit des Produktionsfensters. Der Stand nach der Veröffentlichung, einschliesslich Datenbank, Radar, Erfolgsmessung und Wirtschaftlichkeitsgrenzen, steht im [Abnahmeprotokoll vom 30. November 2026](MOTIVATIONSBOOST-2-ABNAHME-20261130.md). Google Play ist auf Betreiberentscheid zurückgestellt. Die folgenden Store-Notizen dokumentieren den früheren Stand.
 
 ## Nachweise
 

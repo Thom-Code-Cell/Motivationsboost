@@ -1,5 +1,7 @@
 # Motivationsboost 2.0 – Ausbau der Fachmodule
 
+Die Beschreibung hält Umfang und Grenzen der Module fest. Der [Produktionsnachweis](MOTIVATIONSBOOST-2-ABNAHME-20261130.md) aktualisiert die früheren Nachweise und Freigaben, insbesondere für Radar, Payrexx-Preview und Google Play.
+
 ## Stellenquellen
 
 Die vier bestehenden Greenhouse-Feeds bleiben enthalten. Ergänzt wurden sechzehn Schweizer Arbeitgeberfeeds über die öffentliche SmartRecruiters Posting API. Abgefragt werden ausschliesslich veröffentlichte Inserate in der Schweiz. Suchbegriffe und Lebenslauf bleiben im Arbeitsbereich. Der Abruf ist auf feste HTTPS-Endpunkte mit Zeitlimit und Cache begrenzt. Treffer verweisen auf das jeweilige Originalinserat. Ein Detailabruf erfolgt erst bei Auswahl.

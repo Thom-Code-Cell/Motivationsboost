@@ -7,6 +7,7 @@ const nextConfig = {
   serverExternalPackages: ['pdf-parse', 'handlebars'],
   outputFileTracingIncludes: {
     '/admin': ['./scripts/product-economics.sql'], '/api/admin-stats': ['./scripts/product-economics.sql'],
+    '/api/ops/job-radar': ['./scripts/product-economics.sql'],
     '/api/payrexx/subscription/renewal': ['./scripts/product-economics.sql'],
   },
   experimental: { serverActions: { bodySizeLimit: '12mb' }, cpus: 2 },
