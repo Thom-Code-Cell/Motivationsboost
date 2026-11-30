@@ -163,6 +163,20 @@ test('account session persists and exposes only its own application data', async
   await expect(page.getByText('synthetischer-lebenslauf.txt · Lebenslauf')).toHaveCount(0);
 });
 
+
+test('extracts local document evidence and flags different employment dates', async ({ page }) => {
+  await createAccount(page);
+  const files = page.getByLabel('Datei lokal hinzufügen');
+  await files.setInputFiles({ name: 'cv.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('Berufserfahrung\n2019–2022 Serviceleitung Muster AG') });
+  await page.getByRole('combobox', { name: 'Kategorie', exact: true }).selectOption('Arbeitszeugnis');
+  await files.setInputFiles({ name: 'zeugnis.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('Berufserfahrung\n2020–2022 Serviceleitung Muster AG') });
+  await page.getByText('Unterlagen strukturiert auswerten', { exact: true }).click();
+  await page.getByRole('button', { name: 'Lesbare Unterlagen auswerten' }).click();
+  await expect(page.getByRole('heading', { name: 'Abweichende Zeitangaben prüfen' })).toBeVisible();
+  await expect(page.getByRole('alert').getByText('2020–2022 Serviceleitung Muster AG')).toBeVisible();
+});
 test('blocks anonymous access and cross-site application writes', async ({ request }) => {
   expect((await request.get('/api/admin-stats')).status()).toBe(404);
   expect((await request.post('/api/session', { data: {} })).status()).toBe(410);
