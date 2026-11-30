@@ -420,14 +420,14 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
         </button>
       </fieldset>}
     </div>
-    <CareerTraining key={'interview:' + userId} locale={language} vacancy={values.job}
-      onDraft={(nextTopic, text) => { setDraft(text); setTopic(nextTopic); setChatConsent(false); }} />
-    {memory && <CareerPlan key={'plan:' + userId} locale={language} savedPlan={memory.plan} defaultGoal={profile.goals}
+    <div id="workspace-interview"><CareerTraining key={'interview:' + userId} locale={language} vacancy={values.job}
+      onDraft={(nextTopic, text) => { setDraft(text); setTopic(nextTopic); setChatConsent(false); }} /></div>
+    <div id="workspace-planning">{memory && <CareerPlan key={'plan:' + userId} locale={language} savedPlan={memory.plan} defaultGoal={profile.goals}
       onSave={plan => saveMemory(current => ({ ...current, plan }))}
-      onDraft={(nextTopic, text) => { setDraft(text); setTopic(nextTopic); setChatConsent(false); }} />}
+      onDraft={(nextTopic, text) => { setDraft(text); setTopic(nextTopic); setChatConsent(false); }} />}</div>
     {process.env.NEXT_PUBLIC_MOTIVATIONS_BACKGROUND_RADAR_ENABLED === 'true' && <BackgroundRadar language={language} />}
     <TrainingSearch language={language} />
-    <LinkedInReview language={language} onDraft={text => { setDraft(text); setTopic('linkedin'); setChatConsent(false); chatInput.current?.focus(); }} />
+    <div id="workspace-linkedin"><LinkedInReview language={language} onDraft={text => { setDraft(text); setTopic('linkedin'); setChatConsent(false); chatInput.current?.focus(); }} /></div>
     <details className="space-y-3 border-y py-3">
       <summary className="cursor-pointer font-semibold">{copy.profile}</summary>
       <p className="text-sm">{copy.local}</p>
@@ -459,7 +459,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
       {profileSettings}
     </details>
     {memoryNotice && <p role={memoryNotice === 'storageError' ? 'alert' : 'status'}>{copy[memoryNotice]}</p>}
-      <h3 className="font-semibold">{searchHeading}</h3>
+      <h3 id="workspace-jobs" className="font-semibold">{searchHeading}</h3>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block sm:col-span-2">{copy.searchKeywords}
           <input className={inputClass} value={keywords} maxLength={160} onChange={event => setKeywords(event.target.value)} />

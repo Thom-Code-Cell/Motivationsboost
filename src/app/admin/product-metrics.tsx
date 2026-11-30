@@ -1,5 +1,6 @@
 'use client';
 
+import { guides, isGuideId } from '@/lib/career-guides';
 import { useProductLanguage } from '@/components/product-language';
 import type { readAdminMetrics } from '@/lib/server/admin-telemetry';
 
@@ -20,6 +21,12 @@ const financeLabels = {
     infrastructure: 'Costi infrastrutturali contabilizzati', profit: 'Risultato dopo i costi operativi registrati', missing: 'Non disponibile' },
 } as const;
 
+const guideMetrics = {
+  de: ['Ratgeber-Einstiege · erfasste Zuordnung', 'Thema', 'Verifizierte Registrierungen', 'Davon nach Kurzcheck', 'FREE-Credits', 'Kaufende Konten', 'Bruttoumsatz'],
+  en: ['Guide entries · recorded attribution', 'Topic', 'Verified signups', 'After a quick check', 'FREE credits', 'Purchasing accounts', 'Gross sales'],
+  fr: ['Entrées via les guides · attributions relevées', 'Sujet', 'Inscriptions vérifiées', 'Après un contrôle rapide', 'Crédits FREE', 'Comptes acheteurs', 'Revenu brut'],
+  it: ['Ingressi dalle guide · attribuzione rilevata', 'Tema', 'Iscrizioni verificate', 'Dopo un controllo', 'Crediti FREE', 'Account acquirenti', 'Ricavi lordi'],
+} as const;
 const features = {
   ocr: ['OCR', 'OCR', 'OCR', 'OCR'],
   review_export: ['Export mit Prüfhinweis', 'Human-review export', 'Export avec demande d’examen', 'Esportazione con richiesta di revisione'],
@@ -115,6 +122,20 @@ export function ProductMetrics({ metrics }: { metrics: Awaited<ReturnType<typeof
         </li>)}</ul> : <p>{t[25]}</p>}
       </section>
     </div>
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold">{guideMetrics[locale][0]}</h2>
+      {metrics.guides?.length ? <div className="overflow-auto rounded-lg border">
+        <table className="w-full text-left text-sm">
+          <thead><tr className="bg-slate-100">{guideMetrics[locale].slice(1).map(label =>
+            <th key={label} scope="col" className="px-3 py-2">{label}</th>)}</tr></thead>
+          <tbody>{metrics.guides.map(row => <tr key={row.topic} className="border-t">
+            <th scope="row" className="px-3 py-2">{isGuideId(row.topic) ? guides[locale][row.topic][1] : row.topic}</th>
+            {[n(row.signups),n(row.after_check),n(row.starter_credits),n(row.buyers),money(Number(row.gross_cents)*10_000)].map((value,index) =>
+              <td className="px-3 py-2" key={index}>{value}</td>)}
+          </tr>)}</tbody>
+        </table>
+      </div> : <p>{t[25]}</p>}
+    </section>
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t[20]}</h2>
       <div className="overflow-auto rounded-lg border"><table className="w-full text-left text-sm">

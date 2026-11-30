@@ -1,4 +1,7 @@
 'use client';
+
+import { recordGuideSignup } from '@/components/guide-entry';
+import { guideWorkspaceAnchors, type GuideId } from '@/lib/career-guides';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { createAuthClient } from 'better-auth/react';
@@ -77,13 +80,13 @@ function restoredDraft(stored: unknown): {
   };
 }
 
-export function ApplicationWorkspace({ android = false, billing = false, deletionRequested = false, flexibleStarter = false, initialSignup = false }: {
-  android?: boolean; billing?: boolean; deletionRequested?: boolean; flexibleStarter?: boolean; initialSignup?: boolean;
+export function ApplicationWorkspace({ android = false, billing = false, deletionRequested = false, flexibleStarter = false, initialSignup = false, guideTool }: {
+  android?: boolean; billing?: boolean; deletionRequested?: boolean; flexibleStarter?: boolean; initialSignup?: boolean; guideTool?: GuideId;
 } = {}) {
   return process.env.NEXT_PUBLIC_INTERNAL_TEST_MODE === 'true'
     ? <InternalBetaPage android={android} />
     : <AuthenticatedBetaPage android={android} billing={billing} deletionRequested={deletionRequested}
-      flexibleStarter={flexibleStarter} initialSignup={initialSignup} />;
+      flexibleStarter={flexibleStarter} initialSignup={initialSignup} guideTool={guideTool} />;
 }
 
 function InternalBetaPage({ android }: { android: boolean }) {
@@ -101,8 +104,8 @@ function InternalBetaPage({ android }: { android: boolean }) {
       </main>;
 }
 
-function AuthenticatedBetaPage({ android, billing, deletionRequested, flexibleStarter, initialSignup }: {
-  android: boolean; billing: boolean; deletionRequested: boolean; flexibleStarter: boolean; initialSignup: boolean;
+function AuthenticatedBetaPage({ android, billing, deletionRequested, flexibleStarter, initialSignup, guideTool }: {
+  android: boolean; billing: boolean; deletionRequested: boolean; flexibleStarter: boolean; initialSignup: boolean; guideTool?: GuideId;
 }) {
   const workspacePath = android ? '/android' : '/app';
   const legalRoot = android ? '/android' : '';
@@ -118,7 +121,7 @@ function AuthenticatedBetaPage({ android, billing, deletionRequested, flexibleSt
   const [busy, setBusy] = useState(false);
   const sessionId = session?.user.id;
   useEffect(() => {
-    if (sessionId) recordProductEvent('active');
+    if (sessionId) { recordProductEvent('active'); void recordGuideSignup(); }
   }, [sessionId]);
   if (isPending) return <main lang={locale} className="mx-auto max-w-3xl px-5 py-10"><p>{words.checking}</p></main>;
   if (!session) return <main lang={locale} className="mx-auto max-w-3xl space-y-6 px-5 py-10">
@@ -137,7 +140,7 @@ function AuthenticatedBetaPage({ android, billing, deletionRequested, flexibleSt
         }
         const fetchOptions = { headers: { [productLanguageHeader]: locale } };
         const result = mode === 'signup'
-          ? await auth.signUp.email({ name: name.trim(), email: email.trim(), password, ...(android ? { callbackURL: workspacePath } : {}) }, fetchOptions)
+          ? await auth.signUp.email({ name: name.trim(), email: email.trim(), password, ...((android || guideTool) ? { callbackURL: guideTool ? workspacePath + '?tool=' + guideTool + '&lang=' + locale : workspacePath } : {}) }, fetchOptions)
           : await auth.signIn.email({ email: email.trim(), password }, fetchOptions);
         if (result.error) throw new Error(words.failure);
         if (mode === 'signup' && process.env.NEXT_PUBLIC_EMAIL_VERIFICATION_REQUIRED === 'true') {
@@ -168,7 +171,7 @@ function AuthenticatedBetaPage({ android, billing, deletionRequested, flexibleSt
   if (billing) {
     return <BillingWorkspace key={user.id} user={user} onSignOut={signOut} flexibleStarter={flexibleStarter} />;
   }
-  return <BetaWorkspace key={user.id}
+  return <BetaWorkspace key={user.id} guideTool={guideTool}
     user={user}
     android={android}
     deletionRequested={deletionRequested}
@@ -270,12 +273,12 @@ function LetterEvidenceFields({ evidence, onChange }: { evidence: EvidenceItem[]
   </details>;
 }
 
-function BetaWorkspace({ user, onSignOut, internal = false, android = false, deletionRequested = false }: {
+function BetaWorkspace({ user, onSignOut, internal = false, android = false, deletionRequested = false, guideTool }: {
   user: BetaUser;
   onSignOut: () => void;
   internal?: boolean;
   android?: boolean;
-  deletionRequested?: boolean;
+  deletionRequested?: boolean; guideTool?: GuideId;
 }) {
   const workspacePath = android ? '/android' : '/app';
   const legalRoot = android ? '/android' : '';
@@ -290,6 +293,13 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
   const [evidence, setEvidence] = useState<EvidenceItem[]>([]);
   const [letter, setLetter] = useState('');
   const [draftReady, setDraftReady] = useState(false);
+  useEffect(() => {
+    if (!guideTool || !draftReady) return;
+    const target = document.getElementById(guideWorkspaceAnchors[guideTool]);
+    const details = target?.closest('details');
+    if (details) details.open = true;
+    target?.scrollIntoView();
+  }, [guideTool, draftReady]);
   const [draftError, setDraftError] = useState<'loadFailed' | 'saveFailed'>();
   const [exportError, setExportError] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -465,7 +475,7 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
     {internal && draftReady && <ApplicationReviewSettings {...reviewEditor} />}
     {!internal && draftReady && <CareerWorkspace key={'career:' + user.id} userId={user.id} language={language}
       documentLanguage={documentLanguage} reviewNotice={reviewNotice} onReviewChange={setReviewNotice}
-      profileSettings={<ApplicationReviewSettings {...reviewEditor} />}
+      profileSettings={<div id="workspace-review"><ApplicationReviewSettings {...reviewEditor} /></div>}
       values={{ ...values, evidence: evidence.filter(item => item.text.trim()) }} paidPass={quote?.paidPass === true} balance={quote?.paidBalance ?? 0}
       starterBalance={quote?.starterBalance ?? 0} starterReady={quote?.starterFlexible === true && quote.available}
       paidExpansion={quote?.paidExpansion === true} showPlans={!android}
@@ -473,10 +483,12 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
         setValues(current => ({ ...current, job }));
         document.getElementById('application-job')?.focus();
       }} onSpend={() => setQuoteVersion(version => version + 1)} />}
+    <div id="workspace-cv">
     {!internal && draftReady && <CvStudio key={'cv:' + user.id} language={language} documentLanguage={documentLanguage}
       cvText={values.cv} vacancy={values.job} notice={reviewNotice} onUse={cv => setValues(current => ({ ...current, cv }))} />}
-    <Applications userId={user.id} internal={internal} />
-    <LocalDocuments userId={user.id} onUseEvidence={item => {
+    </div>
+    <div id="workspace-applications"><Applications userId={user.id} internal={internal} /></div>
+    <div id="workspace-documents"><LocalDocuments userId={user.id} onUseEvidence={item => {
       if (evidence.length >= 12 || evidence.some(current => current.text === item.text)) return false;
       setEvidence([...evidence, item]);
       return true;
@@ -488,8 +500,8 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       }
       setValues(current => ({ ...current, cv: next }));
       setMessage(copy.textCopied);
-    }} />
-    <form onSubmit={generate} className="space-y-4">
+    }} /></div>
+    <form id="workspace-letter" onSubmit={generate} className="space-y-4">
       <p className="text-sm">{copy.saveNotice}</p>
       {draftError && <p role="alert">{copy[draftError]}</p>}
       {fields.map(id => <div key={id} className="space-y-3">

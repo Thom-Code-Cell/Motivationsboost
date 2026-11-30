@@ -1,4 +1,6 @@
-export const telemetryPublicPaths = ['/', '/en', '/fr', '/it', '/about'] as const;
+import { guidePaths } from './career-guides';
+
+export const telemetryPublicPaths = ['/', '/en', '/fr', '/it', '/about', ...guidePaths] as const;
 export const productTelemetryEvents = ['ocr', 'review_export', 'application_add', 'job_search', 'job_radar', 'client_error', 'ai_error'] as const;
 export type ProductTelemetryEvent = (typeof productTelemetryEvents)[number];
 export const browserTelemetryEvents = ['active', 'ocr', 'review_export', 'application_add', 'job_search', 'job_radar', 'client_error'] as const;

@@ -1,5 +1,8 @@
 'use client';
 
+import { guideIds, guidePath, guides } from '@/lib/career-guides';
+import { guideUi } from '@/lib/guide-checks';
+
 import Image from 'next/image';
 import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
@@ -193,6 +196,11 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
           <Link className="button" href={signupHref}>{showcase.start}</Link></div>
       </section>}
     </main>
+    <section className="wrap py-8" aria-labelledby="guides-heading">
+      <h2 id="guides-heading" className="mb-4 text-2xl font-semibold">{guideUi[locale][0]}</h2>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{guideIds.map(topic =>
+        <li key={topic}><Link className="underline" href={guidePath(locale,topic)}>{guides[locale][topic][1]}</Link></li>)}</ul>
+    </section>
     <footer className="site-footer"><div className="wrap footer-grid">
       <div><a className="brand" href="#start"><span className="brand-icon" aria-hidden="true" />Motivations<span>boost</span></a>
         <p>{copy.support} <a href={'mailto:' + productSupportEmail}>{productSupportEmail}</a></p>

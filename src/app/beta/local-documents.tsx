@@ -102,7 +102,9 @@ export function LocalDocuments({ userId, onUseText, onUseEvidence }: {
 
   return <section lang={locale} className="space-y-3 rounded-xl border p-5">
     <h2 className="text-xl font-semibold">{copy.title}</h2>
-    <p className="text-sm">{copy.storage}</p>
+    <p className="text-sm">{copy.storage} <a href="/datenschutz" className="underline">{{
+      de: 'Datenschutz beim Dokumentenimport', en: 'Document import privacy', fr: 'Confidentialité de l’import', it: 'Privacy durante l’importazione',
+    }[locale]}</a></p>
     <div className="flex flex-wrap gap-3">
       <label>{copy.category}<select className="block rounded border p-1" value={category} onChange={event => setCategory(event.target.value as LocalDocumentCategory)}>
         {documentCategories.map((value, index) => <option key={value} value={value}>{copy.categories[index]}</option>)}

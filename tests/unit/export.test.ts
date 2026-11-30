@@ -20,6 +20,16 @@ describe('document exports and extraction', () => {
     const text = await parseDocument(bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     expect(text).toContain('Arbeitszeugnis Thomas'); expect(text).toContain('Personalführung');
   });
+  it('keeps the single-column reading order and Swiss/French characters in styled exports', async () => {
+    const paths = ['Profil für Zürich','Berufserfahrung','Koordination für Genève','Ausbildung','Diplom 2022'];
+    const style = { title: paths[0], headings: [paths[1],paths[3]], accent: '10334a' };
+    for (const [format,mime] of [['pdf','application/pdf'],['docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document']] as const) {
+      const data = Buffer.from(await (await createApplicationDocument(paths.join('\n'),format,style)).arrayBuffer());
+      const text = await parseDocument(data,mime);
+      expect(paths.map(line => text.indexOf(line))).toEqual(paths.map(line => text.indexOf(line)).sort((a,b) => a-b));
+      paths.forEach(line => expect(text).toContain(line));
+    }
+  });
   it('rejects non-PDF bytes masquerading as a PDF', async () => expect(parseDocument(Buffer.from('malformed'), 'application/pdf')).rejects.toThrow());
   it('reads UTF-8 text', async () => expect(await parseDocument(Buffer.from('Zeugnis Zürich'), 'text/plain')).toBe('Zeugnis Zürich'));
   it('writes a correct WAV header and PCM payload', () => {

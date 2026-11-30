@@ -62,7 +62,7 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
     mocks.pool = new Pool({ connectionString: connection, options: `-c search_path=${schema}` });
     await mocks.pool.query('CREATE TABLE "user" (id text PRIMARY KEY, "emailVerified" boolean NOT NULL DEFAULT false, "createdAt" timestamptz NOT NULL DEFAULT now())');
     await mocks.pool.query("INSERT INTO \"user\" (id) VALUES ('synthetic-1'), ('synthetic-2')");
-    for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql', '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql', '017_free_start_credits.sql', '018_free_credit_debits.sql', '019_product_telemetry.sql', '021_job_search_pilot.sql']) {
+    for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql', '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql', '017_free_start_credits.sql', '018_free_credit_debits.sql', '019_product_telemetry.sql', '021_job_search_pilot.sql', '022_guide_attribution.sql']) {
       await mocks.pool.query(readFileSync(`migrations/${file}`, 'utf8'));
     }
   });
@@ -204,6 +204,7 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
         ('synthetic-metrics-infra', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'portfolio', 'infrastructure', 500000),
         ('synthetic-metrics-search', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'portfolio', 'search', 120000),
         ('synthetic-metrics-fixed', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'portfolio', 'shared_fixed', 100000)`);
+      await db.query("INSERT INTO product_guide_attribution (user_id,topic,completed_check) VALUES ('synthetic-1','cv',true)");
       await recordMarginWarning();
       await recordMarginWarning();
       const data = await readAdminMetrics();
@@ -212,6 +213,7 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
       expect(data.alerts).toEqual(expect.arrayContaining(['weekly', 'portfolio']));
       expect(data.functions).toContainEqual({ event: 'margin_below_target', total: '2' });
       expect(data.traffic).toEqual({ status: 'unconfigured' });
+      expect(data.guides).toEqual([{topic:'cv',signups:'1',after_check:'1',starter_credits:'0',buyers:'0',gross_cents:'0'}]);
       expect(data.economics.find(row => row.plan === 'portfolio')).toMatchObject({
         search_booked_chf_micros: '120000', infrastructure_chf_micros: '500000',
         result_after_shared_chf_micros: '5280000', operator_closed: false,
@@ -219,6 +221,7 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
       expect(JSON.stringify(data)).not.toContain('synthetic-1');
     } finally {
       await db.query("DELETE FROM product_economic_postings WHERE source_key LIKE 'synthetic-metrics-%'");
+      await db.query("DELETE FROM product_guide_attribution WHERE user_id='synthetic-1'");
       await db.query('DELETE FROM product_active_daily');
       await db.query('DELETE FROM product_telemetry_daily');
       vi.unstubAllEnvs();

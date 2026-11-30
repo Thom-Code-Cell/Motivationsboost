@@ -8,10 +8,10 @@ import { useProductLanguage } from '@/components/product-language';
 import { publicTelemetryPath, sanitizeWebsiteTelemetry } from '@/lib/site-telemetry';
 
 const consentText = {
-  de: ['Optionale Website-Messung', 'Vercel misst öffentliche Seitenaufrufe und Ladezeiten. Deine Bewerbungsdaten bleiben davon getrennt.', 'Messung erlauben', 'Messung ausschalten'],
-  en: ['Optional website measurement', 'Vercel measures public page views and loading times. Your application data is excluded.', 'Allow measurement', 'Turn measurement off'],
-  fr: ['Mesure facultative du site', 'Vercel mesure les visites des pages publiques et les temps de chargement. Vos candidatures sont exclues.', 'Autoriser la mesure', 'Désactiver la mesure'],
-  it: ['Misurazione facoltativa del sito', 'Vercel misura le visite delle pagine pubbliche e i tempi di caricamento. I dati delle candidature sono esclusi.', 'Consenti la misurazione', 'Disattiva la misurazione'],
+  de: ['Optionale Website-Messung', 'Wir messen öffentliche Besuche, Ladezeiten und Kurzchecks. Mit deiner Zustimmung können wir den Einstieg einer Registrierung und späteren Käufen zuordnen. Bewerbungstexte bleiben davon getrennt.', 'Messung erlauben', 'Messung ausschalten'],
+  en: ['Optional website measurement', 'We measure public visits, loading times and quick checks. With consent we can connect the entry page to a signup and later purchases. Application contents are excluded.', 'Allow measurement', 'Turn measurement off'],
+  fr: ['Mesure facultative du site', 'Nous mesurons les visites publiques, les temps de chargement et les contrôles rapides. Avec votre accord, la page d’entrée peut être reliée à une inscription et aux achats ultérieurs. Les contenus des candidatures sont exclus.', 'Autoriser la mesure', 'Désactiver la mesure'],
+  it: ['Misurazione facoltativa del sito', 'Misuriamo visite pubbliche, tempi di caricamento e controlli rapidi. Con il consenso possiamo collegare la pagina di ingresso alla registrazione e agli acquisti successivi. I contenuti delle candidature sono esclusi.', 'Consenti la misurazione', 'Disattiva la misurazione'],
 } as const;
 const preference = 'motivationsboost.public-measurement';
 
@@ -27,7 +27,10 @@ export function PublicTelemetry({ analytics, speed }: { analytics: boolean; spee
   function changeConsent(next: boolean) {
     try { localStorage.setItem(preference, next ? 'yes' : 'no'); } catch { /* Use a browser-only choice for this view. */ }
     setAllowed(next);
-    if (!next) window.location.reload();
+    if (!next) {
+      try { localStorage.removeItem('motivationsboost.guide-source'); } catch { /* Storage can be unavailable. */ }
+      window.location.reload();
+    }
   }
   function filter<T extends { url: string }>(event: T) {
     if (!publicTelemetryPath(window.location.pathname)) return null;

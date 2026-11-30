@@ -147,8 +147,35 @@ export async function readAdminMetrics() {
     const { rows: [activity] } = await db.query<{ today: string }>(
       'SELECT count(*) AS today FROM product_active_daily WHERE day = $1::date', [period.day],
     );
+    const { rows: [schema] } = await db.query<{ ready: boolean }>(
+      "SELECT to_regclass('product_guide_attribution') IS NOT NULL AS ready");
+    const guides = schema.ready ? (await db.query<{
+      topic:string; signups:string; after_check:string; starter_credits:string; buyers:string; gross_cents:string;
+    }>(`
+      WITH audience AS (
+        SELECT user_id,topic,completed_check,recorded_at FROM product_guide_attribution
+        WHERE recorded_at >= now() - interval '180 days'
+      ), paid AS (
+        SELECT user_id, sum(amount) AS gross_cents FROM payment_orders
+        WHERE NOT sandbox AND status='paid' AND currency='CHF' AND payrexx_transaction_id IS NOT NULL
+          AND accepted_terms_at IS NOT NULL
+          AND coalesce(provider_confirmed_at,updated_at) >= ($1::date::timestamp AT TIME ZONE 'Europe/Zurich')
+        GROUP BY user_id
+      ), usage AS (
+        SELECT s.user_id, coalesce(sum(d.credits),0) + count(r.spend_id)*3 AS credits
+        FROM ai_spend_reservations s LEFT JOIN ai_free_start_credit_debits d ON d.spend_id=s.id
+        LEFT JOIN ai_free_start_credit_redemptions r ON r.spend_id=s.id
+        WHERE s.product_month=$1::date AND s.starter_credit AND NOT s.credits_restored
+        GROUP BY s.user_id
+      )
+      SELECT topic, count(*) FILTER (WHERE recorded_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Zurich')) AS signups,
+        count(*) FILTER (WHERE completed_check AND recorded_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Zurich')) AS after_check,
+        coalesce(sum(usage.credits),0) AS starter_credits, count(paid.user_id) AS buyers,
+        coalesce(sum(paid.gross_cents),0) AS gross_cents
+      FROM audience LEFT JOIN paid USING(user_id) LEFT JOIN usage USING(user_id)
+      GROUP BY topic ORDER BY topic`,[period.month])).rows : null;
     await db.query('COMMIT');
-    snapshot = { ...period, economics, counters, functions, activity };
+    snapshot = { ...period, economics, counters, functions, activity, guides };
   } catch (error) {
     await db.query('ROLLBACK').catch(() => {});
     throw error;

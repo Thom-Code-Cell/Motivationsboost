@@ -1,3 +1,4 @@
+import { isGuideId } from '@/lib/career-guides';
 import { redirect } from 'next/navigation';
 import { ApplicationWorkspace } from '../beta/application-workspace';
 import { billingWorkspacePath } from '@/lib/workspace-routes';
@@ -20,10 +21,11 @@ export default async function AppPage({ searchParams }: { searchParams: Promise<
   }
 
   const initialSignup = params.start === 'signup';
-  const workspace = <ApplicationWorkspace initialSignup={initialSignup} />;
+  const guideTool = typeof params.tool === 'string' && isGuideId(params.tool) ? params.tool : undefined;
+  const workspace = <ApplicationWorkspace initialSignup={initialSignup} guideTool={guideTool} />;
   return <>
     <LegacyBillingLink />
-    {initialSignup && typeof params.lang === 'string' && isProductLocale(params.lang)
+    {(initialSignup || guideTool) && typeof params.lang === 'string' && isProductLocale(params.lang)
       ? <ProductLanguageProvider initialLocale={params.lang}>{workspace}</ProductLanguageProvider>
       : workspace}
   </>;
