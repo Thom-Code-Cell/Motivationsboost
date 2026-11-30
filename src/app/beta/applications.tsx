@@ -2,20 +2,25 @@
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useProductLanguage } from '@/components/product-language';
-import { applicationInput, applicationUpdate } from '@/lib/application-input';
-import { productApplicationsCopy } from '@/lib/product-applications-copy';
+import { applicationInput } from '@/lib/application-input';
+import { applicationDetailCopy, productApplicationsCopy } from '@/lib/product-applications-copy';
 import {
-  createApplicationBackup, mergeBrowserApplications, readApplicationBackup, readBrowserApplications,
-  writeBrowserApplications, type BrowserApplication,
+  additionalApplicationStatuses, browserApplicationStatuses, createApplicationBackup, mergeBrowserApplications, readApplicationBackup, readBrowserApplications,
+  updateBrowserApplicationStatus, writeBrowserApplications, type BrowserApplication,
 } from '@/lib/browser-applications';
 
 const emptyForm = { jobTitle: '', company: '', jobUrl: '', dueDate: '' };
-const statuses = applicationUpdate.shape.status.options;
+const statuses = browserApplicationStatuses.options;
 type ApplicationError = 'loadFailed' | 'saveFailed' | 'previousFailed' | 'backupFailed' | 'restoreFailed';
 type ApplicationMessage = 'previousSuccess' | 'restoreSuccess';
 
 export function Applications({ userId, internal = false }: { userId: string; internal?: boolean }) {
-  const copy = productApplicationsCopy[useProductLanguage()];
+  const language = useProductLanguage();
+  const copy = productApplicationsCopy[language];
+  const detailsCopy = applicationDetailCopy[language];
+  const statusLabels: Record<string, string> = {
+    ...copy.statuses, ...Object.fromEntries(additionalApplicationStatuses.map((status, index) => [status, detailsCopy.statuses[index]])),
+  };
   const key = `motivationsboost.applications.v1.${userId}`;
   const [items, setItems] = useState<BrowserApplication[]>([]);
   const [form, setForm] = useState(emptyForm);
@@ -146,15 +151,35 @@ export function Applications({ userId, internal = false }: { userId: string; int
       {item.notes && <p className="whitespace-pre-wrap">{item.notes}</p>}
       {item.jobUrl && <a className="underline" href={item.jobUrl} target="_blank" rel="noreferrer">{copy.view}</a>}
       <label className="ml-2">{copy.status} <select value={item.status} onChange={e => {
-        const status = applicationUpdate.shape.status.parse(e.target.value);
-        change(current => current.map(record => record.id === item.id ? { ...record, status } : record));
-      }} className="rounded border p-1 text-slate-900">{statuses.map(status => <option key={status} value={status}>{copy.statuses[status]}</option>)}</select></label>
+        const status = browserApplicationStatuses.parse(e.target.value);
+        const at = new Date().toISOString();
+        void change(current => current.map(record => record.id === item.id ? updateBrowserApplicationStatus(record, status, at) : record));
+      }} className="max-w-full rounded border p-1 text-slate-900">{statuses.map(status => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></label>
       <label className="mt-2 block">{copy.due} {item.jobTitle}
         <input type="date" className="ml-2 max-w-full rounded border p-1 text-slate-900" value={item.dueDate ?? ''} onChange={event => {
           const dueDate = event.target.value || undefined;
           void change(current => current.map(record => record.id === item.id ? { ...record, dueDate } : record));
         }} />
       </label>
+      <details className="my-2">
+        <summary className="cursor-pointer">{detailsCopy.contact} · {detailsCopy.notes} · {detailsCopy.timeline}</summary>
+        <form className="my-2 grid gap-2" key={JSON.stringify([item.contact, item.notes])} onSubmit={event => {
+          event.preventDefault();
+          const details = new FormData(event.currentTarget);
+          const contact = String(details.get('contact') ?? '').trim();
+          const notes = String(details.get('notes') ?? '').trim();
+          void change(current => current.map(record => record.id === item.id ? { ...record, contact, notes } : record));
+        }}>
+          <label>{detailsCopy.contact}<input name="contact" maxLength={500} defaultValue={item.contact} className="block w-full rounded border p-1" /></label>
+          <label>{detailsCopy.notes}<textarea name="notes" rows={3} maxLength={10000} defaultValue={item.notes} className="block w-full rounded border p-1" /></label>
+          <button className="justify-self-start rounded border px-3 py-1">{detailsCopy.save}</button>
+        </form>
+        {!!item.timeline?.length && <ol className="list-disc space-y-1 pl-5">
+          {item.timeline.map(({ at, status }, index) => <li key={index}>
+            <time dateTime={at}>{new Date(at).toLocaleString(language + '-CH')}</time> · {statusLabels[status]}
+          </li>)}
+        </ol>}
+      </details>
       <button type="button" onClick={() => {
         if (window.confirm(copy.confirmOne)) change(current => current.filter(record => record.id !== item.id));
       }} className="ml-3 underline">{copy.remove}</button>

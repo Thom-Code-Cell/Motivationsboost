@@ -1,5 +1,16 @@
 import type { ProductLocale } from './product-locale';
 
+export const applicationDetailCopy = {
+  de: { contact: 'Kontaktperson', notes: 'Notizen', save: 'Details speichern', timeline: 'Bewerbungsverlauf',
+    statuses: ['Interessante Stelle', 'Eingangsbestätigung', 'Rückmeldung ausstehend', 'Zweites Gespräch', 'Zurückgezogen', 'Erfolgreich abgeschlossen'] },
+  en: { contact: 'Contact person', notes: 'Notes', save: 'Save details', timeline: 'Application history',
+    statuses: ['Saved vacancy', 'Acknowledged', 'Awaiting a reply', 'Second interview', 'Withdrawn', 'Completed successfully'] },
+  fr: { contact: 'Personne de contact', notes: 'Notes', save: 'Enregistrer les détails', timeline: 'Historique des candidatures',
+    statuses: ['Offre intéressante', 'Accusé de réception', 'En attente de réponse', 'Deuxième entretien', 'Retirée', 'Finalisée avec succès'] },
+  it: { contact: 'Persona di contatto', notes: 'Note', save: 'Salva dettagli', timeline: 'Cronologia delle candidature',
+    statuses: ['Offerta interessante', 'Ricezione confermata', 'In attesa di risposta', 'Secondo colloquio', 'Ritirata', 'Conclusa con successo'] },
+} as const;
+
 const de = {
   heading: 'Meine Bewerbungen', intro: 'Neue Bewerbungen bleiben in diesem Browser. Beim Löschen der Browserdaten können sie verloren gehen. Sichere die Datei an einem privaten Ort.',
   job: 'Stelle', company: 'Unternehmen', link: 'Link zum Inserat', date: 'Bewerbungsfrist (optional)', add: 'Bewerbung hinzufügen',

@@ -10,6 +10,7 @@ import { productLanguagePaths, productSupportEmail } from '@/lib/public-product'
 import { productLocales, type ProductLocale } from '@/lib/product-locale';
 import { weeklyCheckoutCopy } from '@/lib/product-weekly-copy';
 import { releasedLandingCopy } from '@/lib/released-landing-copy';
+import { careerLandingCopy } from '@/lib/career-landing-copy';
 import { LandingNavigation } from './landing-navigation';
 
 const languageNames = { de: 'Deutsch', en: 'English', fr: 'Français', it: 'Italiano' };
@@ -28,7 +29,7 @@ const planCopy = {
     start: 'Scegli nel tuo account', manage: 'Gestisci o disdici un abbonamento' },
 } as const;
 
-export function ReleasedProductHome({ offers, fixedLocale }: { offers: PlanId[]; fixedLocale?: ProductLocale }) {
+export function ReleasedProductHome({ offers, fixedLocale, career = false }: { offers: PlanId[]; fixedLocale?: ProductLocale; career?: boolean }) {
   const preferredLocale = useProductLanguage();
   const locale = fixedLocale ?? preferredLocale;
   const copy = releasedLandingCopy[locale];
@@ -40,6 +41,7 @@ export function ReleasedProductHome({ offers, fixedLocale }: { offers: PlanId[];
     ['▤', copy.extract, copy.extractText],
     ['✎', copy.draft, copy.draftText],
   ];
+  const careerCopy = career ? careerLandingCopy[locale] : undefined;
   return <div id="start" lang={locale} className="motivationsboost-landing">
     <a className="skip" href="#inhalt">{copy.skip}</a>
     <LandingNavigation showGuides={false} fixedLocale={fixedLocale} />
@@ -47,10 +49,10 @@ export function ReleasedProductHome({ offers, fixedLocale }: { offers: PlanId[];
       <section className="hero" aria-labelledby="hero-title">
         <div className="wrap hero-inner">
           <div className="hero-copy">
-            <h1 id="hero-title" className="released-hero-title">{copy.title}</h1>
-            <p className="lead">{copy.lead}</p>
+            <h1 id="hero-title" className="released-hero-title">{careerCopy?.title ?? copy.title}</h1>
+            <p className="lead">{careerCopy?.lead ?? copy.lead}</p>
             <div className="actions"><Link className="button" href="/app">{copy.free}</Link></div>
-            <p className="released-hero-slogan">{copy.slogan}</p>
+            {!careerCopy && <p className="released-hero-slogan">{copy.slogan}</p>}
           </div>
           <figure className="media hero-media" data-slot="hero">
             <div className="media-art"><Image src="/landing/motivationsboost-01-hero-homeoffice.webp" width={1448} height={1086} alt={copy.heroAlt} sizes="(max-width: 610px) 100vw, 50vw" priority /></div>
@@ -61,7 +63,9 @@ export function ReleasedProductHome({ offers, fixedLocale }: { offers: PlanId[];
         <div className="section-heading"><h2>{copy.features}</h2></div>
         <div className="features">{features.map(([icon, title, body]) => <article key={title}>
           <span aria-hidden="true">{icon}</span><h3>{title}</h3><p>{body}</p>
-        </article>)}</div>
+        </article>)}
+          {careerCopy?.examples.map(([title, body]) => <article key={title}><h3>{title}</h3><p>{body}</p></article>)}
+        </div>
       </section>
       <section className="section dark" id="datenschutz">
         <div className="wrap split privacy">

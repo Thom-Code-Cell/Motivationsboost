@@ -1,7 +1,8 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const mocks = vi.hoisted(() => ({ session: vi.fn(), reserve: vi.fn(), settle: vi.fn(), provider: vi.fn() }));
+const mocks = vi.hoisted(() => ({ session: vi.fn(), reserve: vi.fn(), settle: vi.fn(), provider: vi.fn(), search: vi.fn() }));
+vi.mock('@/lib/server/career-jobs', () => ({ searchCareerJobFeeds: mocks.search }));
 vi.mock('@/lib/server/app-session', () => ({ requireAppSession: mocks.session }));
 vi.mock('@/lib/server/ai-spend-store', () => ({
   AiSpendBlocked: class extends Error {}, DuplicateAiRequest: class extends Error {},
@@ -74,6 +75,35 @@ it('assembles editable documents from the applicant text and selected IDs', asyn
     usage: { input_tokens: 1000, output_tokens: 100 },
   }));
   expect((await POST(request(dossier))).status).toBe(502);
+  expect(mocks.settle).toHaveBeenLastCalledWith('synthetic-receipt', expect.any(Number), true);
+});
+
+it('executes only a validated job search after reserving the single provider call', async () => {
+  const chat = {
+    action: 'chat', language: 'de', creditCost: 2, consent: true, topic: 'general',
+    cv: 'Legacy CV field must never reach the provider',
+    history: [{ role: 'user', text: 'Suche Stellen für Disposition in Bern.' }],
+  };
+  const result = { reply: 'Betriebsmeldung', jobSearch: { results: [], sources: [], omitted: 0 } };
+  const usage = { input_tokens: 300, output_tokens: 30 };
+  mocks.search.mockResolvedValue(result);
+  mocks.provider.mockResolvedValueOnce(Response.json({ status: 'completed', usage, output: [
+    { type: 'function_call', name: 'search_employer_feeds', arguments: '{"query":"Disposition","region":"Bern"}' },
+  ] }));
+  const response = await POST(request(chat));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(result);
+  expect(mocks.provider).toHaveBeenCalledTimes(1);
+  expect(mocks.provider.mock.calls[0][1].input).not.toContain(chat.cv);
+  expect(mocks.reserve.mock.invocationCallOrder[0]).toBeLessThan(mocks.provider.mock.invocationCallOrder[0]);
+  expect(mocks.search).toHaveBeenCalledExactlyOnceWith('Disposition', 'Bern', 'de');
+  expect(mocks.settle).toHaveBeenLastCalledWith('synthetic-receipt', expect.any(Number), false);
+
+  mocks.provider.mockResolvedValueOnce(Response.json({ status: 'completed', usage, output: [
+    { type: 'function_call', name: 'search_employer_feeds', arguments: '{"query":"Disposition","region":"Bern","url":"https://example.test"}' },
+  ] }));
+  expect((await POST(request(chat))).status).toBe(502);
+  expect(mocks.search).toHaveBeenCalledTimes(1);
   expect(mocks.settle).toHaveBeenLastCalledWith('synthetic-receipt', expect.any(Number), true);
 });
 

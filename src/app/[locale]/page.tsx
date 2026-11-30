@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { ReleasedProductHome } from '../released-product-home';
 import { isProductLocale, productLocales } from '@/lib/product-locale';
-import { publicProductApproved, publicProductMetadata, publicProductSchema } from '@/lib/public-product';
+import { careerLandingApproved, publicProductApproved, publicProductMetadata, publicProductSchema } from '@/lib/public-product';
 import { publicPayrexxPlans } from '@/lib/server/public-payrexx-plans';
 import '../sites-landing.css';
 
@@ -25,6 +25,6 @@ export default async function LocalizedPublicPage({ params }: Props) {
   if (!publicProductApproved() || !isProductLocale(locale) || locale === 'de') redirect('/');
   return <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(publicProductSchema(locale)) }} />
-    <ReleasedProductHome fixedLocale={locale} offers={publicPayrexxPlans()} />
+    <ReleasedProductHome fixedLocale={locale} offers={publicPayrexxPlans()} career={careerLandingApproved()} />
   </>;
 }

@@ -7,7 +7,7 @@ import { ProductLanguagePicker, useProductLanguage } from '@/components/product-
 import { authCopy } from '@/lib/product-auth-copy';
 import { legalCopy } from '@/lib/legal-translations';
 import { productDraftCopy } from '@/lib/product-draft-copy';
-import { productLanguageHeader } from '@/lib/product-locale';
+import { isProductLocale, productLanguageHeader, productLocales, type ProductLocale } from '@/lib/product-locale';
 import { LocalDocuments } from './local-documents';
 import { CareerWorkspace } from './career-workspace';
 import { JobPostingImport } from './job-posting-import';
@@ -34,13 +34,20 @@ const creditCopy = {
   it: { cost: 'Selezione delle evidenze tramite IA per', balance: 'Crediti disponibili', unavailable: 'La selezione tramite IA non è al momento disponibile.', low: 'Il saldo è insufficiente per questa azione IA.', consent: 'Autorizzo l’invio a OpenAI dei dati preparati. Rimuovi i dati personali non necessari alla bozza.', action: 'Avvia la selezione tramite IA', noTopUp: 'I documenti locali rimangono accessibili. Non vengono acquistati crediti automaticamente.' },
 } as const;
 const details = ['action', 'result'] as const;
+const outputLanguageLabels = {
+  de: ['Sprache der Bewerbungsunterlagen', 'Wie Oberfläche'],
+  en: ['Application document language', 'Same as interface'],
+  fr: ['Langue des documents de candidature', 'Comme l’interface'],
+  it: ['Lingua dei documenti di candidatura', 'Come l’interfaccia'],
+} as const;
+const outputLanguageNames = { de: 'Deutsch', en: 'English', fr: 'Français', it: 'Italiano' };
 const emptyDraft: Record<Field | typeof details[number], string> = {
   cv: '', job: '', motivation: '', example: '', contribution: '', action: '', result: '',
 };
 
-function restoredDraft(stored: unknown) {
+function restoredDraft(stored: unknown): { values: typeof emptyDraft; letter: string; evidence: EvidenceItem[]; outputLanguage?: ProductLocale } {
   if (!stored || typeof stored !== 'object') return { values: emptyDraft, letter: '', evidence: [] as EvidenceItem[] };
-  const result = stored as { values?: Partial<Record<keyof typeof emptyDraft, unknown>>; letter?: unknown; evidence?: unknown };
+  const result = stored as { values?: Partial<Record<keyof typeof emptyDraft, unknown>>; letter?: unknown; evidence?: unknown; outputLanguage?: unknown };
   const values = { ...emptyDraft };
   const evidence = Array.isArray(result.evidence) ? result.evidence.slice(0, 12).flatMap((item: unknown) => {
     if (!item || typeof item !== 'object' || !('kind' in item) || !('text' in item) || typeof item.text !== 'string') return [];
@@ -51,7 +58,8 @@ function restoredDraft(stored: unknown) {
     const value = result.values?.[field];
     if (typeof value === 'string') values[field] = value.slice(0, 12000);
   }
-  return { values, letter: typeof result.letter === 'string' ? result.letter.slice(0, 30000) : '', evidence };
+  return { values, letter: typeof result.letter === 'string' ? result.letter.slice(0, 30000) : '', evidence,
+    outputLanguage: typeof result.outputLanguage === 'string' && isProductLocale(result.outputLanguage) ? result.outputLanguage : undefined };
 }
 
 export function ApplicationWorkspace({ android = false, billing = false, deletionRequested = false }: { android?: boolean; billing?: boolean; deletionRequested?: boolean } = {}) {
@@ -247,6 +255,8 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
   const [values, setValues] = useState(emptyDraft);
   const language = useProductLanguage();
   const copy = productDraftCopy[language];
+  const [outputLanguage, setOutputLanguage] = useState<ProductLocale>();
+  const documentLanguage = outputLanguage ?? language;
   const legalLabels = legalCopy[language];
   const [evidence, setEvidence] = useState<EvidenceItem[]>([]);
   const [letter, setLetter] = useState('');
@@ -294,6 +304,7 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       setValues(draft.values);
       setEvidence(draft.evidence);
       setLetter(draft.letter);
+      setOutputLanguage(draft.outputLanguage);
       setDraftReady(true);
     }, () => {
       if (active) setDraftError('loadFailed');
@@ -304,11 +315,11 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
   useEffect(() => {
     if (!draftReady) return;
     let active = true;
-    void updateLocalRecord(draftKey, () => ({ values, letter, evidence })).catch(() => {
+    void updateLocalRecord(draftKey, () => ({ values, letter, evidence, outputLanguage })).catch(() => {
       if (active) setDraftError('saveFailed');
     });
     return () => { active = false; };
-  }, [draftKey, draftReady, evidence, letter, values]);
+  }, [draftKey, draftReady, evidence, letter, outputLanguage, values]);
   async function downloadLetter(format: 'txt' | 'pdf' | 'docx') {
     setExportError('');
     setExporting(true);
@@ -344,7 +355,7 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
   async function generate(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      const validated = letterDraftInput.safeParse({ ...values, language, evidence: evidence.filter(item => item.text.trim()) });
+      const validated = letterDraftInput.safeParse({ ...values, language: documentLanguage, evidence: evidence.filter(item => item.text.trim()) });
       if (!validated.success) throw new Error(copy.incomplete);
       if (!internal && !allowExternalProcessing) {
         setLetter(guidedLetter(validated.data));
@@ -413,6 +424,22 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       </div>
     </form>}
     {!internal && !android && <WorkspaceNavigation />}
+    <label className="block text-sm">{outputLanguageLabels[language][0]}
+      <select className="ml-2 max-w-full rounded border p-1" value={outputLanguage ?? ''} onChange={event => {
+        const selected = event.target.value;
+        setOutputLanguage(isProductLocale(selected) ? selected : undefined);
+      }}>
+        <option value="">{outputLanguageLabels[language][1]}</option>
+        {productLocales.map(locale => <option key={locale} value={locale} lang={locale}>{outputLanguageNames[locale]}</option>)}
+      </select>
+    </label>
+    {!internal && draftReady && <CareerWorkspace key={user.id} userId={user.id} language={language}
+      documentLanguage={documentLanguage}
+      values={{ ...values, evidence: evidence.filter(item => item.text.trim()) }} paidPass={quote?.paidPass === true} balance={quote?.paidBalance ?? 0}
+      onJob={job => {
+        setValues(current => ({ ...current, job }));
+        document.getElementById('application-job')?.focus();
+      }} onSpend={() => setQuoteVersion(version => version + 1)} />}
     <Applications userId={user.id} internal={internal} />
     <LocalDocuments userId={user.id} onUseText={text => {
       const next = [values.cv.trim(), text.trim()].filter(Boolean).join('\n\n');
@@ -423,12 +450,6 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       setValues(current => ({ ...current, cv: next }));
       setMessage(copy.textCopied);
     }} />
-    {!internal && draftReady && <CareerWorkspace key={user.id} userId={user.id} language={language}
-      values={{ ...values, evidence: evidence.filter(item => item.text.trim()) }} paidPass={quote?.paidPass === true} balance={quote?.paidBalance ?? 0}
-      onJob={job => {
-        setValues(current => ({ ...current, job }));
-        document.getElementById('application-job')?.focus();
-      }} onSpend={() => setQuoteVersion(version => version + 1)} />}
     <form onSubmit={generate} className="space-y-4">
       <p className="text-sm">{copy.saveNotice}</p>
       {draftError && <p role="alert">{copy[draftError]}</p>}

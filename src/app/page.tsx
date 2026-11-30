@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import { productSupportEmail, publicProductApproved, publicProductMetadata, publicProductSchema } from '@/lib/public-product';
+import { careerLandingApproved, productSupportEmail, publicProductApproved, publicProductMetadata, publicProductSchema } from '@/lib/public-product';
 import { PLANS } from '@/lib/plans';
 import { LandingNavigation } from './landing-navigation';
 import { ReleasedProductHome } from './released-product-home';
@@ -17,7 +17,7 @@ export function generateMetadata(): Metadata {
 export default function ProductHome() {
   if (publicProductApproved()) return <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(publicProductSchema('de')) }} />
-    <ReleasedProductHome offers={publicPayrexxPlans()} />
+    <ReleasedProductHome offers={publicPayrexxPlans()} career={careerLandingApproved()} />
   </>;
   return <div id="start" className="motivationsboost-landing">
     <a className="skip" href="#inhalt">Zum Inhalt</a>

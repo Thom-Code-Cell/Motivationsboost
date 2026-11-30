@@ -80,6 +80,14 @@ test('account session persists and exposes only its own application data', async
   await page.reload();
   await expect(page.getByText('Betriebsleitung · Test AG')).toBeVisible();
   await expect(page.getByLabel('Frist für Betriebsleitung')).toHaveValue('2026-12-15');
+  const application = page.getByRole('listitem').filter({ hasText: 'Betriebsleitung · Test AG' });
+  await application.getByRole('combobox', { name: 'Status' }).selectOption('Zweites Gespräch');
+  await application.getByText('Kontaktperson · Notizen · Bewerbungsverlauf').click();
+  await application.getByRole('textbox', { name: 'Kontaktperson' }).fill('Synthetischer Kontakt');
+  await application.getByRole('textbox', { name: 'Notizen' }).fill('Zweites Gespräch vorbereiten');
+  await application.getByRole('button', { name: 'Details speichern' }).click();
+  await expect(application.getByRole('paragraph').filter({ hasText: 'Zweites Gespräch vorbereiten' })).toBeVisible();
+  await expect(application.getByRole('listitem').filter({ hasText: 'Zweites Gespräch' })).toBeVisible();
   await page.getByLabel('Datei lokal hinzufügen').setInputFiles({
     name: 'synthetischer-lebenslauf.txt', mimeType: 'text/plain',
     buffer: Buffer.from('Reiner Testinhalt für die lokale Ablage.'),
@@ -116,9 +124,13 @@ test('account session persists and exposes only its own application data', async
   await expect(page.getByText('Ältere Bewerbung · Synthetik AG')).toHaveCount(0);
   await page.getByRole('button', { name: 'Bisherige Serverdaten übernehmen' }).click();
   await expect(page.getByText('Ältere Bewerbung · Synthetik AG')).toBeVisible();
-  await expect(page.getByText('Erhaltene Notiz')).toBeVisible();
+  await expect(page.getByRole('paragraph').filter({ hasText: 'Erhaltene Notiz' })).toBeVisible();
   await page.getByRole('button', { name: 'Bisherige Serverdaten übernehmen' }).click();
   await expect(page.getByText('Ältere Bewerbung · Synthetik AG')).toHaveCount(1);
+  await page.getByText('Mein Karriereprofil', { exact: true }).click();
+  await page.getByRole('textbox', { name: 'Berufliche Ziele' }).fill('Synthetisches Karriereziel');
+  await page.getByRole('button', { name: 'Profil und Suchpräferenzen speichern' }).click();
+  await expect(page.getByText('Auf diesem Gerät gespeichert.')).toBeVisible();
   const passphrase = randomUUID();
   await page.getByLabel('Sicherungs-Passphrase, optional').fill(passphrase);
   const exportedWorkspace = page.waitForEvent('download');
@@ -152,6 +164,8 @@ test('account session persists and exposes only its own application data', async
     await otherPage.getByLabel('Arbeitsplatz wiederherstellen').setInputFiles((await backup.path())!);
     await expect(otherPage.getByText('Betriebsleitung · Test AG')).toBeVisible();
     await expect(otherPage.getByText('synthetischer-lebenslauf.txt · Lebenslauf')).toBeVisible();
+    await otherPage.getByText('Mein Karriereprofil', { exact: true }).click();
+    await expect(otherPage.getByRole('textbox', { name: 'Berufliche Ziele' })).toHaveValue('Synthetisches Karriereziel');
   } finally {
     await other.close();
   }
@@ -161,6 +175,8 @@ test('account session persists and exposes only its own application data', async
   await createAccount(page);
   await expect(page.getByText('Noch keine Bewerbungen erfasst.')).toBeVisible();
   await expect(page.getByText('synthetischer-lebenslauf.txt · Lebenslauf')).toHaveCount(0);
+  await page.getByText('Mein Karriereprofil', { exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Berufliche Ziele' })).toHaveValue('');
 });
 
 test('blocks anonymous access and cross-site application writes', async ({ request }) => {
@@ -428,18 +444,28 @@ test('Android workspace imports a vacancy, completes the dossier and downloads s
   await page.goto('/android');
   await expect(page.getByRole('heading', { name: 'Stellensuche und Bewerbungscoach' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Payrexx|Wochenpass|Preise/i })).toHaveCount(0);
+  await page.getByText('Mein Karriereprofil', { exact: true }).click();
+  await page.getByLabel('Berufliche Ziele').fill('Teamkoordination im Testbetrieb');
+  await page.getByRole('button', { name: 'Profil und Suchpräferenzen speichern' }).click();
+  await expect(page.getByText('Auf diesem Gerät gespeichert.')).toBeVisible();
+  await page.getByLabel('Berufliche Ziele').fill('');
+  await page.getByRole('button', { name: 'Profil und Suchpräferenzen speichern' }).click();
   await page.getByLabel('Regionen, mit Kommas getrennt').fill('Bern');
   await page.getByRole('button', { name: 'Stellen suchen' }).click();
   await expect(page.getByText('Derzeit keine passenden Stellen aus diesen Arbeitgeberfeeds.')).toBeVisible();
   await page.getByLabel('Regionen, mit Kommas getrennt').fill('Zürich');
   await page.getByRole('button', { name: 'Stellen suchen' }).click();
   await expect(page.getByText(/1\/2.*Offline feed/)).toBeVisible();
+  await page.getByRole('combobox', { name: 'Suche wiederholen' }).selectOption('daily');
+  await page.getByRole('button', { name: 'Profil und Suchpräferenzen speichern' }).click();
+  await expect(page.getByText(/Letzte Prüfung/)).toBeVisible();
   if (testInfo.project.name === 'mobile' && process.env.MOTIVATIONS_ANDROID_ASSETS_DIR) {
     await page.locator('section').filter({ has: page.getByRole('heading', { name: 'Stellensuche und Bewerbungscoach' }) })
       .screenshot({ path: join(process.env.MOTIVATIONS_ANDROID_ASSETS_DIR, 'Stellensuche.png'), scale: 'device' });
   }
   await page.getByRole('button', { name: 'Inserat übernehmen' }).click();
   await expect(page.getByLabel('Text der Stellenanzeige')).toHaveValue(/Der Volltext enthält auch die geregelte Übergabe/);
+  await page.getByLabel('Sprache der Bewerbungsunterlagen').selectOption('fr');
   await page.getByLabel('Lebenslauf und nachgewiesene Erfahrungen').fill('Ich habe mehrere Jahre ein kleines Team koordiniert und Arbeitsabläufe dokumentiert.');
   await page.getByLabel(/Warum interessiert dich diese Stelle/).fill('Die Schichtplanung aus dem Inserat passt zu meiner Erfahrung.');
   await page.getByLabel(/Ein konkretes Beispiel/).fill('Im laufenden Betrieb musste die Übergabe verbessert werden.');
@@ -450,33 +476,38 @@ test('Android workspace imports a vacancy, completes the dossier and downloads s
     name, mimeType: 'text/plain', buffer: Buffer.from('synthetic attachment'),
   })));
   await expect(page.getByText('gewählt.txt · Lebenslauf')).toBeVisible();
+  let chatCalls = 0;
   await page.route('**/api/v2/career', async route => {
     const body = route.request().postDataJSON();
     expect(body.consent).toBe(true);
     if (body.action === 'chat') {
       expect(body.creditCost).toBe(2);
+      expect(body).not.toHaveProperty('cv');
+      expect(body).not.toHaveProperty('profile');
+      expect(body.history).toHaveLength(++chatCalls === 1 ? 1 : 3);
       await route.fulfill({ json: { reply: 'Welche Handlung hat dir bei der Übergabe geholfen?' } });
     } else {
       expect(body.creditCost).toBe(6);
+      expect(body.language).toBe('fr');
       expect(body.application.job).toContain('Teamkoordination');
       await route.fulfill({ json: { dossier: {
-        cv: 'Synthetischer Lebenslauf', letter: 'Hiermit bewerbe ich mich für die ausgeschriebene Stelle.',
+        cv: 'Synthetischer Lebenslauf', letter: 'Par la présente, je vous adresse ma candidature.',
         email: 'Synthetische E-Mail', review: 'Stellenbezeichnung prüfen',
       } } });
     }
   });
-  const consent = page.getByRole('checkbox', { name: /Ich erlaube OpenAI/ });
-  await page.getByLabel(/Schreib dem Coach/).fill('Was sollte ich zu meinen Erfahrungen ergänzen?');
+  const consent = page.getByRole('checkbox', { name: /OpenAI darf die aktuelle Nachricht/ });
+  await page.getByLabel(/Deine Frage oder dein Text/).fill('Was sollte ich zu meinen Erfahrungen ergänzen?');
   await expect(page.getByRole('button', { name: /Senden.*2 Credits/ })).toBeDisabled();
   await consent.check();
   await page.getByRole('button', { name: /Senden.*2 Credits/ }).click();
   await expect(page.getByText(/Welche Handlung hat dir/)).toBeVisible();
   await expect(consent).not.toBeChecked();
-  await consent.check();
+  await page.getByRole('checkbox', { name: /Ich erlaube OpenAI/ }).check();
   await page.getByRole('button', { name: /Bewerbungsmappe entwerfen.*6 Credits/ }).click();
-  await expect(page.getByText(/Ersetze «hiermit bewerbe ich mich»/)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Bewerbungs-E-Mail', exact: true })).toHaveValue('Synthetische E-Mail');
   if (testInfo.project.name === 'mobile' && process.env.MOTIVATIONS_ANDROID_ASSETS_DIR) {
-    await page.getByText(/Ersetze «hiermit bewerbe ich mich»/).scrollIntoViewIfNeeded();
+    await page.getByRole('textbox', { name: 'Bewerbungs-E-Mail', exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(process.env.MOTIVATIONS_ANDROID_ASSETS_DIR, 'Bewerbungsmappe.png'), scale: 'device' });
   }
   await page.getByRole('checkbox', { name: 'gewählt.txt', exact: true }).check();
@@ -486,4 +517,18 @@ test('Android workspace imports a vacancy, completes the dossier and downloads s
   expect(Object.keys(zip.files).filter(name => name.endsWith('.docx'))).toHaveLength(4);
   expect(Object.keys(zip.files).some(name => name.endsWith('-gewählt.txt'))).toBe(true);
   expect(Object.keys(zip.files).some(name => name.endsWith('-privat.txt'))).toBe(false);
+  await page.reload();
+  await expect(page.getByLabel('Sprache der Bewerbungsunterlagen')).toHaveValue('fr');
+  await expect(page.getByText(/Welche Handlung hat dir/)).toBeVisible();
+  await page.getByLabel(/Deine Frage oder dein Text/).fill('Ich habe eine Liste erstellt. Wie formuliere ich das?');
+  await page.getByRole('checkbox', { name: /Bis zu vier letzte Chatnachrichten/ }).check();
+  await consent.check();
+  await page.getByRole('button', { name: /Senden.*2 Credits/ }).click();
+  await expect(page.getByText(/Ich habe eine Liste erstellt/)).toBeVisible();
+  await page.getByText('Mein Karriereprofil', { exact: true }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Karriereprofil und Chat löschen' }).click();
+  await expect(page.getByText(/Welche Handlung hat dir/)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText(/Welche Handlung hat dir/)).toHaveCount(0);
 });

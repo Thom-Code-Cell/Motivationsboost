@@ -50,7 +50,7 @@ export function rankCareerJobs(jobs: CareerJob[], profile: string, preferences: 
   const desiredRegions = normalized(region).split(/[,;]+/).map(part => part.trim()).filter(Boolean);
   const desiredTerms = terms(preferences);
   const profileTerms = terms(profile);
-  return jobs.flatMap(job => {
+  const scored = jobs.flatMap(job => {
     const location = normalized(job.location);
     if (desiredRegions.length && !desiredRegions.some(part => {
       const aliases = regionAliases.find(group => group.includes(part)) ?? [part];
@@ -61,7 +61,15 @@ export function rankCareerJobs(jobs: CareerJob[], profile: string, preferences: 
     const detailWords = terms(job.description);
     const matches = [...new Set([...desiredTerms, ...profileTerms])].filter(word => titleWords.has(word) || detailWords.has(word));
     const score = matches.reduce((sum, word) => sum + (desiredTerms.has(word) ? 3 : 1) * (titleWords.has(word) ? 3 : 1), 0);
+    const criteriaCoverage = desiredTerms.size
+      ? Math.round(matches.filter(word => desiredTerms.has(word)).length * 100 / desiredTerms.size) : null;
     return score || (!desiredTerms.size && !profileTerms.size && desiredRegions.length)
-      ? [{ job, score, matches: matches.slice(0, 7) }] : [];
-  }).sort((a, b) => b.score - a.score || a.job.title.localeCompare(b.job.title)).slice(0, 12);
+      ? [{ job, score, criteriaCoverage, matches: matches.slice(0, 7) }] : [];
+  }).sort((a, b) => b.score - a.score || a.job.title.localeCompare(b.job.title));
+  const seen = new Set<string>();
+  return scored.filter(({ job }) => {
+    if (seen.has(job.url)) return false;
+    seen.add(job.url);
+    return true;
+  }).slice(0, 12);
 }

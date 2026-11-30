@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
-import { careerActionCredits, rankCareerJobs, type CareerDossier, type CareerJob, type CareerMessage } from '@/lib/career-assistant';
+import { useEffect, useRef, useState } from 'react';
+import { careerActionCredits, rankCareerJobs, type CareerDossier, type CareerJob } from '@/lib/career-assistant';
+import { careerChatHistory, careerChatTopics, careerMemoryKey, careerMessageSchema, careerProfileFields, emptyCareerMemory, jobRadarFrequencies, readCareerMemory, type CareerChatTopic, type CareerMemory } from '@/lib/career-memory';
+import { careerWorkspaceCopy } from '@/lib/career-workspace-copy';
 import { letterDraftInput, type LetterDraftInput } from '@/lib/letter-draft';
 import { letterReviewCopy, letterStyleHints } from '@/lib/letter-style-review';
 import type { ProductLocale } from '@/lib/product-locale';
 import { readLocalDocuments } from '@/lib/local-vault';
-import { readLocalRecord } from '@/lib/local-workspace';
+import { readLocalRecord, updateLocalRecord } from '@/lib/local-workspace';
 
 const labels = {
   de: ['Stellensuche und Bewerbungscoach', 'Dein Berufsziel und deine Fähigkeiten', 'Regionen, mit Kommas getrennt', 'Schreibprobe oder gewünschter Ton', 'Stellen suchen', 'Derzeit keine passenden Stellen aus diesen Arbeitgeberfeeds.', 'Übereinstimmungen', 'Inserat übernehmen', 'Profil- und Stilchat', 'Schreib dem Coach oder bitte ihn um eine Einstiegsfrage.', 'Senden', 'Bewerbungsmappe entwerfen', 'Lebenslauf', 'Motivationsschreiben', 'Bewerbungs-E-Mail', 'Prüfliste', 'ZIP mit Word-Dateien herunterladen', 'Nur gewünschte lokale Anhänge einschliessen', 'Ich erlaube OpenAI, die für diese Aktion vorbereiteten Texte zu verarbeiten. Entferne vorher sensible und unnötige Angaben.', 'Für die Mappe sind Lebenslauftext und Stellenanzeige erforderlich.', 'Bitte prüfe die Entwürfe und ergänze fehlende Angaben vor dem Versand.', 'Diese Aktion war gerade nicht möglich. Prüfe Pass, Guthaben und KI-Freigabe.', 'Verfügbare Arbeitgeberfeeds', 'Bearbeitung läuft …', 'Aktive Abos und Wochenpässe schalten diese Funktionen frei.'],
@@ -32,50 +34,167 @@ const jobUnavailable = {
 const documentKeys = ['cv', 'letter', 'email', 'review'] as const;
 const inputClass = 'block w-full rounded-lg border border-slate-300 p-2 text-slate-900';
 const buttonClass = 'rounded-lg border border-slate-800 px-3 py-2 disabled:opacity-50';
+type JobSearch = {
+  results: ReturnType<typeof rankCareerJobs>;
+  sources: { employer: string; available: boolean }[];
+  omitted: number;
+  newUrls?: string[];
+};
 
-export function CareerWorkspace({ userId, language, values, balance, paidPass, onJob, onSpend }: {
+function searchPreferences(profile: CareerMemory['profile']) {
+  return [profile.goals, profile.skills, profile.workPreferences].join(' ').trim();
+}
+
+async function fetchJobs(profile: string, preferences: string, region: string): Promise<JobSearch> {
+  const response = await fetch('/api/v2/career/jobs', { cache: 'no-store' });
+  const data = await response.json() as { jobs: CareerJob[]; sources: JobSearch['sources']; omitted?: number };
+  if (!response.ok && !Array.isArray(data.sources)) throw new Error('Job search unavailable');
+  return { results: rankCareerJobs(data.jobs, profile, preferences, region), sources: data.sources, omitted: data.omitted ?? 0 };
+}
+
+export function CareerWorkspace({ userId, language, documentLanguage, values, balance, paidPass, onJob, onSpend }: {
   userId: string;
   language: ProductLocale;
+  documentLanguage: ProductLocale;
   values: LetterDraftInput;
   balance: number;
   paidPass: boolean;
   onJob: (text: string) => void;
   onSpend: () => void;
 }) {
-  const [title, preferencesLabel, regionLabel, styleLabel, searchLabel, noJobs, matchesLabel, useJobLabel,
-    chatLabel, messageLabel, sendLabel, dossierLabel, cvLabel, letterLabel, emailLabel, reviewLabel, downloadLabel,
+  const [searchHeading, , regionLabel, styleLabel, searchLabel, noJobs, matchesLabel, useJobLabel,
+    , , sendLabel, dossierLabel, cvLabel, letterLabel, emailLabel, reviewLabel, downloadLabel,
     attachmentLabel, consentLabel, requirements, proofread, unavailable, sourceLabel, working, locked] = labels[language];
   const cv = values.cv;
+  const copy = careerWorkspaceCopy[language];
+  const memoryKey = careerMemoryKey(userId);
   const dossierInput = letterDraftInput.safeParse(values);
   const docLabels = [cvLabel, letterLabel, emailLabel, reviewLabel];
-  const [preferences, setPreferences] = useState('');
-  const [region, setRegion] = useState('');
-  const [style, setStyle] = useState('');
-  const [jobs, setJobs] = useState<ReturnType<typeof rankCareerJobs> | null>(null);
-  const [omitted, setOmitted] = useState(0);
-  const [sources, setSources] = useState<{ employer: string; available: boolean }[]>([]);
-  const [messages, setMessages] = useState<CareerMessage[]>([]);
+  const [memory, setMemory] = useState<CareerMemory>();
+  const [profile, setProfile] = useState(emptyCareerMemory.profile);
+  const [region, setRegion] = useState(emptyCareerMemory.region);
+  const [style, setStyle] = useState(emptyCareerMemory.style);
+  const [radarFrequency, setRadarFrequency] = useState<(typeof jobRadarFrequencies)[number]>('off');
+  const [memoryNotice, setMemoryNotice] = useState<'saved' | 'storageError'>();
+  const [jobs, setJobs] = useState<JobSearch | null>(null);
+  const [chatJobs, setChatJobs] = useState<JobSearch>();
+  const [topic, setTopic] = useState<CareerChatTopic>('general');
   const [draft, setDraft] = useState('');
   const [dossier, setDossier] = useState<CareerDossier>();
-  const [consent, setConsent] = useState(false);
+  const [chatConsent, setChatConsent] = useState(false);
+  const [dossierConsent, setDossierConsent] = useState(false);
+  const [includeHistory, setIncludeHistory] = useState(false);
+  const [includeProfile, setIncludeProfile] = useState(false);
+  const [includeStyle, setIncludeStyle] = useState(false);
   const [documents, setDocuments] = useState<Awaited<ReturnType<typeof readLocalDocuments>>>([]);
   const [attachments, setAttachments] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const lastRadarAttempt = useRef<string>();
+  const preferences = searchPreferences(profile);
+  const messages = memory?.messages ?? [];
+
+  useEffect(() => {
+    let active = true;
+    void readLocalRecord(memoryKey).then(readCareerMemory).then(current => {
+      if (!active) return;
+      setMemory(current);
+      setProfile(current.profile);
+      setRegion(current.region);
+      setStyle(current.style);
+      setRadarFrequency(current.radar?.frequency ?? 'off');
+    }).catch(() => { if (active) setMemoryNotice('storageError'); });
+    return () => { active = false; };
+  }, [memoryKey]);
+
+  useEffect(() => {
+    if (busy || !memory?.radar || memory.radar.frequency === 'off') return;
+    const radar = memory.radar;
+    const terms = searchPreferences(memory.profile);
+    if (!terms && !memory.region.trim()) return;
+    const delay = (radar.frequency === 'daily' ? 1 : 7) * 86_400_000;
+    const due = (radar.lastChecked ?? 0) + delay;
+    const attempt = JSON.stringify([memoryKey, radar.frequency, radar.lastChecked, terms, memory.region]);
+    if (lastRadarAttempt.current === attempt) return;
+    if (due - Date.now() > 2_000_000_000) return;
+    const timer = window.setTimeout(async () => {
+      lastRadarAttempt.current = attempt;
+      const lastChecked = Date.now();
+      setBusy(true);
+      setError('');
+      try {
+        const result = await fetchJobs('', terms, memory.region);
+        const healthy = result.sources.some(source => source.available);
+        const currentUrls = result.results.map(({ job }) => job.url);
+        const previous = radar.seen ?? [];
+        const newUrls = radar.seen ? currentUrls.filter(url => !previous.includes(url)) : [];
+        const seen = healthy ? [...new Set([...currentUrls, ...previous])].slice(0, 200) : radar.seen;
+        if (await saveMemory(current => ({ ...current, radar: { ...radar, lastChecked, seen } }))) {
+          setJobs({ ...result, newUrls });
+          if (!healthy) setError(jobUnavailable[language]);
+        }
+      } catch {
+        await saveMemory(current => ({ ...current, radar: { ...radar, lastChecked } }));
+        setError(jobUnavailable[language]);
+      } finally {
+        setBusy(false);
+      }
+    }, Math.max(0, due - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [busy, memory, language]);
+
+  async function saveMemory(change: (current: CareerMemory) => CareerMemory) {
+    if (!memory) return false;
+    try {
+      const next = await updateLocalRecord(memoryKey, stored => {
+        const current = readCareerMemory(stored);
+        if (current.revision !== memory.revision) throw new Error('Career memory changed');
+        return { ...change(current), revision: crypto.randomUUID() };
+      });
+      setMemory(next);
+      setMemoryNotice('saved');
+      return true;
+    } catch {
+      setMemoryNotice('storageError');
+      return false;
+    }
+  }
+
+  async function updateProfile(clear: boolean) {
+    if (clear && !window.confirm(copy.confirmClear)) return;
+    setBusy(true);
+    try {
+      if (await saveMemory(current => clear ? emptyCareerMemory : {
+        ...current, profile, region, style,
+        radar: current.radar?.frequency === radarFrequency && current.region === region &&
+          searchPreferences(current.profile) === preferences ? current.radar : { frequency: radarFrequency },
+      }) && clear) {
+        setProfile(emptyCareerMemory.profile);
+        setRegion('');
+        setStyle('');
+        setRadarFrequency('off');
+        lastRadarAttempt.current = undefined;
+        setDraft('');
+        setJobs(null);
+        setChatJobs(undefined);
+        setChatConsent(false);
+        setIncludeHistory(false);
+        setIncludeProfile(false);
+        setIncludeStyle(false);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function search() {
     setBusy(true);
     setError('');
     setJobs(null);
-    setSources([]);
-    setOmitted(0);
     try {
-      const response = await fetch('/api/v2/career/jobs', { cache: 'no-store' });
-      const data = await response.json() as { jobs: CareerJob[]; sources: typeof sources; omitted?: number };
-      if (Array.isArray(data.sources)) setSources(data.sources);
-      if (!response.ok) throw new Error();
-      setOmitted(data.omitted ?? 0);
-      setJobs(rankCareerJobs(data.jobs, cv, preferences, region));
+      const result = await fetchJobs(cv, preferences, region);
+      setJobs(result);
+      if (!result.sources.some(source => source.available)) throw new Error('No employer feed available');
     } catch {
       setError(jobUnavailable[language]);
     } finally {
@@ -103,23 +222,30 @@ export function CareerWorkspace({ userId, language, values, balance, paidPass, o
   }
 
   async function generate(action: 'chat' | 'dossier') {
+    const chat = action === 'chat';
+    const consent = chat ? chatConsent : dossierConsent;
     if (busy || !consent || !paidPass || balance < careerActionCredits[action] ||
+        (chat && (!draft.trim() || !memory)) ||
         (action === 'dossier' && !dossierInput.success)) return;
-    const history: CareerMessage[] = [...messages.slice(-8), { role: 'user', text: draft.trim() }];
+    const history = careerChatHistory(messages, draft, includeHistory);
     setBusy(true);
     setError('');
     try {
       const response = await fetch('/api/v2/career', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ action, language, consent, creditCost: careerActionCredits[action],
-          ...(action === 'chat' ? { cv, preferences, style, history } : { application: dossierInput.data }) }),
+        body: JSON.stringify({ action, language: chat ? language : documentLanguage, consent, creditCost: careerActionCredits[action],
+          ...(chat ? { topic, history, profile: includeProfile ? memory?.profile : undefined,
+            writingPreference: includeStyle ? memory?.style : undefined } : { application: dossierInput.data }) }),
       });
       if (!response.ok) throw new Error();
-      const result = await response.json() as { reply?: string; dossier?: CareerDossier };
-      if (action === 'chat' && result.reply) {
-        setMessages([...messages, { role: 'user', text: draft.trim() }, { role: 'assistant', text: result.reply }]);
-        setDraft('');
+      const result = await response.json() as { reply?: string; dossier?: CareerDossier; jobSearch?: JobSearch };
+      if (chat && result.reply) {
+        const answer = careerMessageSchema.parse({ role: 'assistant', text: result.reply });
+        if (await saveMemory(current => ({ ...current, messages: [...current.messages, history.at(-1)!, answer].slice(-40) }))) {
+          setDraft('');
+          setChatJobs(result.jobSearch);
+        }
       } else if (action === 'dossier' && result.dossier) {
         setDossier(result.dossier);
         setAttachments([]);
@@ -128,7 +254,8 @@ export function CareerWorkspace({ userId, language, values, balance, paidPass, o
     } catch {
       setError(unavailable);
     } finally {
-      setConsent(false);
+      if (chat) setChatConsent(false);
+      else setDossierConsent(false);
       onSpend();
       setBusy(false);
     }
@@ -164,35 +291,81 @@ export function CareerWorkspace({ userId, language, values, balance, paidPass, o
     }
   }
 
-  return <section className="space-y-4 rounded-xl border p-5">
-    <h2 className="text-xl font-semibold">{title}</h2>
-      <label className="block">{preferencesLabel}<textarea className={inputClass} rows={2} maxLength={2000} value={preferences} onChange={event => setPreferences(event.target.value)} /></label>
-      <label className="block">{regionLabel}<input className={inputClass} placeholder="Bern, Zürich" maxLength={160} value={region} onChange={event => setRegion(event.target.value)} /></label>
-      <button type="button" className={buttonClass} disabled={busy || (!preferences.trim() && !cv.trim() && !region.trim())} onClick={() => void search()}>{searchLabel}</button>
-      {!!sources.length && <p className="text-sm">{sourceLabel} {sources.filter(source => source.available).length}/{sources.length} · {sources.map(source => (source.available ? '✓ ' : '✗ ') + source.employer).join(' · ')}</p>}
+  function renderJobResults({ results, sources, omitted, newUrls }: JobSearch) {
+    const available = sources.filter(source => source.available).length;
+    return <div className="space-y-2">
+      {!!sources.length && <p className="text-sm">{sourceLabel} {available}/{sources.length} · {sources.map(source => (source.available ? '✓ ' : '✗ ') + source.employer).join(' · ')}</p>}
       {omitted > 0 && <p className="text-sm">{limitedResults[language]}</p>}
-      {jobs && <div className="space-y-2">
-        {jobs.length === 0 ? <p>{noJobs}</p> : <ul className="space-y-3">{jobs.map(({ job: result, matches }) => <li key={result.url} className="rounded border p-3">
-          <a className="font-medium underline" href={result.url} target="_blank" rel="noopener noreferrer">{result.title}</a>
-          <p>{result.employer} · {result.location}</p>
-          <p className="text-sm">{matchesLabel} · {matches.join(', ')}</p>
-          {(result.description || result.id) && <button type="button" className="underline" disabled={busy} onClick={() => void takeJob(result)}>{useJobLabel}</button>}
-        </li>)}</ul>}
-      </div>}
-      {!paidPass ? <p className="text-sm">{locked}</p> : <>
-      <label className="block">{styleLabel}<textarea className={inputClass} rows={3} maxLength={2400} value={style} onChange={event => setStyle(event.target.value)} /></label>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />{consentLabel}</label>
-      <h3 className="font-semibold">{chatLabel}</h3>
-      {!!messages.length && <ol className="space-y-2" aria-live="polite">
-        {messages.map((message, index) => <li key={index} className={message.role === 'assistant' ? 'whitespace-pre-wrap rounded bg-slate-100 p-2' : 'whitespace-pre-wrap rounded border p-2'}>{message.text}</li>)}
+      {!!results.length && <ul className="space-y-3">{results.map(({ job, matches, criteriaCoverage }) => <li key={job.url} className="rounded border p-3">
+        <a className="font-medium underline" href={job.url} target="_blank" rel="noopener noreferrer">{job.title}</a>
+        <p>{job.employer} · {job.location}</p>
+        {newUrls?.includes(job.url) && <p className="text-sm font-medium">{copy.radarNew}</p>}
+        {criteriaCoverage !== null && <p className="text-sm">{copy.criteria} · {criteriaCoverage}/100</p>}
+        {!!matches.length && <p className="text-sm">{matchesLabel} · {matches.join(', ')}</p>}
+        {(job.description || job.id) && <button type="button" className="underline" disabled={busy} onClick={() => void takeJob(job)}>{useJobLabel}</button>}
+      </li>)}</ul>}
+    </div>;
+  }
+
+  return <section className="space-y-4 rounded-xl border p-5">
+    <h2 className="text-xl font-semibold">{copy.title}</h2>
+    <div className="space-y-3">
+      <h3 className="font-semibold">{copy.chat}</h3>
+      {!!messages.length && <ol className="max-h-96 space-y-2 overflow-y-auto" aria-live="polite">
+        {messages.map((message, index) => <li key={index} className={message.role === 'assistant' ? 'whitespace-pre-wrap break-words rounded bg-slate-100 p-2' : 'whitespace-pre-wrap break-words rounded border p-2'}>{message.text}</li>)}
       </ol>}
-      <label className="block">{messageLabel}<textarea className={inputClass} rows={2} maxLength={2400} value={draft} onChange={event => setDraft(event.target.value)} /></label>
-      <button type="button" className={buttonClass} disabled={!draft.trim() || !consent || busy || balance < careerActionCredits.chat} onClick={() => void generate('chat')}>
-        {sendLabel} · {careerActionCredits.chat} Credits
-      </button>
+      {chatJobs && renderJobResults(chatJobs)}
+      {!paidPass ? <p className="text-sm">{locked}</p> : <fieldset disabled={busy || !memory} className="space-y-3">
+        <label className="block">{copy.topic}<select className={inputClass} value={topic} onChange={event => setTopic(event.target.value as CareerChatTopic)}>
+          {careerChatTopics.map((item, index) => <option key={item} value={item}>{copy.topics[index]}</option>)}
+        </select></label>
+        <label className="block">{copy.question}<textarea className={inputClass} rows={3} maxLength={2400} value={draft} onChange={event => { setDraft(event.target.value); setChatConsent(false); }} /></label>
+        {[
+          { label: copy.history, checked: includeHistory, change: setIncludeHistory, available: messages.length > 0 },
+          { label: copy.includeProfile, checked: includeProfile, change: setIncludeProfile, available: Object.values(memory?.profile ?? {}).some(Boolean) },
+          { label: copy.includeStyle, checked: includeStyle, change: setIncludeStyle, available: Boolean(memory?.style) },
+        ].filter(option => option.available).map(option => <label key={option.label} className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={option.checked} onChange={event => { option.change(event.target.checked); setChatConsent(false); }} />{option.label}
+        </label>)}
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={chatConsent} onChange={event => setChatConsent(event.target.checked)} />{copy.consent}</label>
+        <button type="button" className={buttonClass} disabled={!draft.trim() || !chatConsent || balance < careerActionCredits.chat} onClick={() => void generate('chat')}>
+          {sendLabel} · {careerActionCredits.chat} Credits
+        </button>
+      </fieldset>}
+    </div>
+    <details className="space-y-3 border-y py-3">
+      <summary className="cursor-pointer font-semibold">{copy.profile}</summary>
+      <p className="text-sm">{copy.local}</p>
+      <fieldset disabled={busy || !memory} className="grid gap-3 sm:grid-cols-2">
+        {careerProfileFields.map((field, index) => <label key={field} className="block">{copy.fields[index]}
+          <textarea className={inputClass} rows={2} maxLength={600} value={profile[field]} onChange={event => setProfile(current => ({ ...current, [field]: event.target.value }))} />
+        </label>)}
+        <label className="block">{styleLabel}<textarea className={inputClass} rows={2} maxLength={800} value={style} onChange={event => setStyle(event.target.value)} /></label>
+        <label className="block">{regionLabel}<input className={inputClass} placeholder="Bern, Zürich" maxLength={200} value={region} onChange={event => setRegion(event.target.value)} /></label>
+        <div className="space-y-2 sm:col-span-2">
+          <h3 className="font-semibold">{copy.radar}</h3>
+          <p className="text-sm">{copy.radarDescription}</p>
+          <label className="block">{copy.frequency}<select className={inputClass} value={radarFrequency} onChange={event => setRadarFrequency(event.target.value as typeof radarFrequency)}>
+            {jobRadarFrequencies.map((frequency, index) => <option value={frequency} key={frequency}>{copy.frequencies[index]}</option>)}
+          </select></label>
+          {memory?.radar?.lastChecked && <p className="text-sm">{copy.radarChecked} · {new Date(memory.radar.lastChecked).toLocaleString(language + '-CH')}</p>}
+        </div>
+        <div className="flex flex-wrap gap-3 sm:col-span-2">
+          <button type="button" className={buttonClass} onClick={() => { setChatConsent(false); void updateProfile(false); }}>{copy.save}</button>
+          <button type="button" className={buttonClass} onClick={() => void updateProfile(true)}>{copy.clear}</button>
+        </div>
+      </fieldset>
+    </details>
+    {memoryNotice && <p role={memoryNotice === 'storageError' ? 'alert' : 'status'}>{copy[memoryNotice]}</p>}
+      <h3 className="font-semibold">{searchHeading}</h3>
+      <button type="button" className={buttonClass} disabled={busy || (!preferences.trim() && !cv.trim() && !region.trim())} onClick={() => void search()}>{searchLabel}</button>
+      {jobs && renderJobResults(jobs)}
+      {jobs && !jobs.results.length && jobs.sources.some(source => source.available) && <p>{noJobs}</p>}
+      {paidPass && <>
       <div className="space-y-2 border-t pt-4">
         {!dossierInput.success && <p className="text-sm">{requirements}</p>}
-        <button type="button" className={buttonClass} disabled={!consent || busy || !dossierInput.success || balance < careerActionCredits.dossier} onClick={() => void generate('dossier')}>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={dossierConsent} onChange={event => setDossierConsent(event.target.checked)} />{consentLabel}</label>
+        <button type="button" className={buttonClass} disabled={!dossierConsent || busy || !dossierInput.success || balance < careerActionCredits.dossier} onClick={() => void generate('dossier')}>
           {dossierLabel} · {careerActionCredits.dossier} Credits
         </button>
       </div>
@@ -201,7 +374,7 @@ export function CareerWorkspace({ userId, language, values, balance, paidPass, o
         {documentKeys.map((key, index) => <label key={key} className="block">{docLabels[index]}
           <textarea className={inputClass} rows={6} value={dossier[key]} onChange={event => setDossier({ ...dossier, [key]: event.target.value })} />
         </label>)}
-        {letterStyleHints(dossier.letter, language).map(hint => <p key={hint} className="text-sm">{letterReviewCopy[language].heading}. {hint}</p>)}
+        {letterStyleHints(dossier.letter, documentLanguage).map(hint => <p key={hint} className="text-sm">{letterReviewCopy[language].heading}. {hint}</p>)}
         {!!documents.length && <fieldset><legend>{attachmentLabel}</legend>
           {documents.map(item => <label key={item.id} className="flex gap-2">
             <input type="checkbox" checked={attachments.includes(item.id)} onChange={event => setAttachments(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))} />
