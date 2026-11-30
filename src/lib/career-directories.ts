@@ -1,6 +1,8 @@
 import type { ProductLocale } from './product-locale';
 
 export const careerDirectories = [
+  { title: 'Job-Room · arbeit.swiss', url: 'https://www.job-room.ch/', sector: 'ch' },
+  { title: 'EURES · European Employment Services', url: 'https://eures.europa.eu/jobseekers_en', sector: 'international' },
   { title: 'Stellenportal des Bundes', url: 'https://www.stelle.admin.ch/', sector: 'public' },
   { title: 'Stadt Bern', url: 'https://www.bern.ch/jobs', sector: 'public' },
   { title: 'Kanton Bern', url: 'https://www.jobs.sites.be.ch/', sector: 'public' },

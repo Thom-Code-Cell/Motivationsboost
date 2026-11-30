@@ -10,6 +10,14 @@ Die öffentlichen Endpunkte lieferten bei der Prüfung am 30. November 2026 25 T
 
 ## Gesprächskontext
 
+### Optionale Websuche mit Brave
+
+Brave Search nennt USD 5 je 1'000 Suchabfragen. Ein Abruf kostet bei kalkuliertem USD/CHF-Risikokurs 1.21 und 25 % Reserve rund CHF 0.007563. Diese Rechnung berücksichtigt den Suchabruf. Modell- und Infrastrukturkosten müssten getrennt reserviert werden. Die Standardbedingungen erlauben eine flüchtige Verarbeitung für die Anwendung. Für dauerhafte Speicherung sowie zusätzliche Nutzungsrechte ist eine passende Vereinbarung erforderlich. Auf Stelleninserate finden weiterhin die Rechte des jeweiligen Anbieters Anwendung. [Preise](https://brave.com/search/api/#pricing) · [API-Bedingungen](https://api-dashboard.search.brave.com/documentation/resources/terms-of-service)
+
+Ein Pilot benötigt explizite Freigabe zur Kontoaktivierung mit Zahlungsmittel. Er beginnt mit Prepaid, ausgeschalteter automatischer Aufladung und einem Anbieter-Monatslimit. Zusätzlich braucht es vor jedem Abruf eine serverseitige, atomare Reservierung und ein globales Monatslimit. Pro bewusst ausgelöster Suche ist höchstens ein Abruf ohne automatische Wiederholung vorgesehen. Suchbegriffe beziehen sich auf Rolle und Region. Ergebnisse im Pilot bleiben flüchtig und verlinken zur Quelle. [Brave-Support zu Limits](https://api-dashboard.search.brave.com/documentation/resources/help-feedback)
+
+Die API-Ergebnisqualität wird erst mit freigegebenem Zugang messbar. Der Pilot prüft die ersten zehn Resultate für regionale Rollen in der Deutschschweiz, Romandie und im Tessin sowie für nationale und internationale Suchen. Bewertet werden Relevanz, Aktualität, Originalinserate, Dubletten und abgelaufene Anzeigen. Job-Room und EURES ergänzen das Verzeichnis bis dahin als direkte Zugänge. [arbeit.swiss](https://www.arbeit.swiss/de/stellensuchende/berufliche-mobilitaet-in-der-euefta) · [EURES](https://eures.europa.eu/jobseekers_en)
+
 Aus dem Verlauf fallende Nutzeraussagen bleiben als lokale, gekürzte Auszüge mit maximal 100 Einträgen erhalten. Die Auswahl berücksichtigt passende Stichwörter und neuere Aussagen. Nutzende können gespeicherte Auszüge löschen und den ausgewählten Kontext vor der Freigabe ansehen. Das System setzt keine Antwort des Assistenten mit einer bestätigten Tatsache gleich. Sicherung und Löschfunktion verwenden das bestehende Karriereformat mit optionalen Erweiterungsfeldern.
 
 Die bisherigen 480 Ausgabetokens waren eine starre Obergrenze für alle Aufgaben. Der reguläre Chat nutzt nun 740 Tokens und die bisherigen Preise und Startcredits. Die optional vertiefte Beratung verwendet für 6 Credits ein stärkeres Modell und höchstens 1'300 Ausgabetokens nach ausdrücklicher Auswahl. Sie bleibt bis zur vorhandenen Wirtschaftlichkeitsfreigabe gesperrt. Die höheren Grenzen erlauben ausführlichere Antworten. Die vergleichende Ergebnisqualität mit dem produktiven Modellkonto bleibt zu messen.

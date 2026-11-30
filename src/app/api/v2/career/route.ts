@@ -89,7 +89,10 @@ export async function POST(request: NextRequest) {
   const match = values.action === 'match';
   const paidExpansion = isCareerEconomicsApproved(process.env.MOTIVATIONS_CAREER_ECONOMICS_APPROVAL);
   if (!starter && !paidExpansion && (match || detailed || (chat && values.topic !== 'general'))) return failure('economics_unavailable', 503);
-  const instructions = chat ? chatInstructions + '\n' + topicInstructions[values.topic] : match ? matchInstructions : selectionInstructions;
+  const swissGerman = values.language === 'de'
+    ? '\nUse Swiss Standard German with ss instead of ß in your own prose. Preserve exact quotations. Use natural, direct phrasing and do not add unsupported achievements or numbers.'
+    : '';
+  const instructions = chat ? chatInstructions + '\n' + topicInstructions[values.topic] + swissGerman : match ? matchInstructions : selectionInstructions;
   const model = detailed ? approvedTextModel : commercialTextModel;
   const outputLimit = chat ? detailed ? 1300 : 740 : match ? 1500 : 128;
   const format = chat ? undefined : match ? matchOutputFormat : selectionFormat;

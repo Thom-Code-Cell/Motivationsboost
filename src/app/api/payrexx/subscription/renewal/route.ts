@@ -20,6 +20,8 @@ export async function GET(request: NextRequest) {
   try {
     await reconcilePendingPayrexxSubscription(config).catch(() => console.warn('Motivationsboost renewal requires reconciliation'));
     const status = await requestNextPayrexxSubscriptionCharge(config);
+    if (status === 'requires-reconciliation') console.warn('Motivationsboost renewal pending provider confirmation');
+    else console.info('Motivationsboost renewal job completed', { status });
     after(() => sendNextPayrexxWeeklyNotice().catch(() => console.warn('Motivationsboost payment notice queue unavailable')));
     return NextResponse.json({ status });
   } catch {

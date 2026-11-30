@@ -5,13 +5,14 @@ import nextConfig from '../../next.config.js';
 afterEach(() => vi.unstubAllEnvs());
 
 describe('production canonical redirect', () => {
-  it('lets the authenticated radar route run on the Vercel host and keeps other redirects', async () => {
+  it('preserves public redirects while letting exact cron endpoints reach their handlers', async () => {
     const origin = 'https://motivationsboost.th-analytica.com';
     vi.stubEnv('VERCEL_ENV', 'production');
     vi.stubEnv('PUBLIC_SITE_LAUNCHED', 'true');
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', origin);
 
-    for (const path of ['/', '/fr', '/api/payrexx/subscription/renewal', '/api/ops/job-radar/example']) {
+    for (const path of ['/', '/fr', '/api/payrexx/subscription', '/api/payrexx/webhook',
+      '/api/payrexx/subscription/renewal/example', '/api/ops/job-radar/example']) {
       const response = await unstable_getResponseFromNextConfig({
         url: 'https://motivationsboost-preview.vercel.app' + path,
         headers: { host: 'motivationsboost-preview.vercel.app' },
@@ -21,11 +22,13 @@ describe('production canonical redirect', () => {
       expect(response.headers.get('location')).toBe(origin + path);
     }
 
-    const radar = await unstable_getResponseFromNextConfig({
-      url: 'https://motivationsboost-preview.vercel.app/api/ops/job-radar',
-      headers: { host: 'motivationsboost-preview.vercel.app' },
-      nextConfig,
-    });
-    expect(radar.headers.get('location')).toBeNull();
+    for (const path of ['/api/ops/job-radar', '/api/payrexx/subscription/renewal']) {
+      const cron = await unstable_getResponseFromNextConfig({
+        url: 'https://motivationsboost-preview.vercel.app' + path,
+        headers: { host: 'motivationsboost-preview.vercel.app' },
+        nextConfig,
+      });
+      expect(cron.headers.get('location')).toBeNull();
+    }
   });
 });

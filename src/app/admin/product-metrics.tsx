@@ -24,6 +24,12 @@ const features = {
   dossier: ['Bewerbungsmappe', 'Application pack', 'Dossier de candidature', 'Fascicolo di candidatura'],
 } as const;
 const planNames = { free: 'FREE', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly', poweruser: 'PLUS', credits_small: 'Credits S', credits_large: 'Credits L', portfolio: 'Portfolio' };
+const vercelAnalyticsLabel = {
+  de: 'Besucherzahlen in Vercel öffnen',
+  en: 'Open visitor metrics in Vercel',
+  fr: 'Ouvrir les statistiques de visites dans Vercel',
+  it: 'Apri le statistiche sulle visite in Vercel',
+} as const;
 
 export function ProductMetrics({ metrics }: { metrics: Awaited<ReturnType<typeof readAdminMetrics>> | null }) {
   const locale = useProductLanguage();
@@ -76,7 +82,10 @@ export function ProductMetrics({ metrics }: { metrics: Awaited<ReturnType<typeof
         <h2 className="text-lg font-semibold">{t[18]}</h2>
         {metrics.traffic.status === 'available' && metrics.traffic.referrers ? <ul className="space-y-2">
           {metrics.traffic.referrers.map(({ source, pageviews }, index) => <li className="flex justify-between gap-3" key={index}><span className="break-all">{source}</span><strong>{n(pageviews)}</strong></li>)}
-        </ul> : <p>{t[25]}</p>}
+        </ul> : <div className="space-y-2">
+          <p>{t[25]}</p>
+          <a className="underline" href="https://vercel.com/thomas-hullins-projects/motivationsboost-preview/analytics">{vercelAnalyticsLabel[locale]}</a>
+        </div>}
       </section>
       <section className="space-y-3 rounded-xl border p-4">
         <h2 className="text-lg font-semibold">{t[19]}</h2>

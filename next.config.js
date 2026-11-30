@@ -17,8 +17,8 @@ const nextConfig = {
         process.env.PUBLIC_SITE_LAUNCHED !== 'true' ||
         process.env.NEXT_PUBLIC_SITE_URL !== productOrigin) return [];
     return [{
-      // Vercel invokes the radar on its project alias and does not follow redirects.
-      source: '/:path((?!api/ops/job-radar/?$).*)',
+      // Vercel calls these authenticated cron endpoints on its alias without following redirects.
+      source: '/:path((?!(?:api/ops/job-radar|api/payrexx/subscription/renewal)/?$).*)',
       has: [{ type: 'host', value: '[^.]+\\.vercel\\.app' }],
       destination: productOrigin + '/:path*',
       permanent: false,
