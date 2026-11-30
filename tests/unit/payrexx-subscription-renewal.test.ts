@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({ pool: undefined as Pool | undefined }));
 vi.mock('@/lib/server/postgres', () => ({ databasePool: () => mocks.pool }));
 vi.mock('@/lib/server/openai-client', () => ({ hasCurrentAiApproval: () => true, openAIKeyConfigured: () => true }));
 vi.mock('@/lib/server/payrexx-credit-funding', () => ({ canFundPayrexxSubscriptionPeriod: () => true }));
-vi.mock('@/lib/server/payrexx-margin', () => ({ meetsPayrexxMinimumMargin: () => true }));
+vi.mock('@/lib/server/payrexx-margin', () => ({ coversPayrexxFeesAndAiCredits: () => true }));
 
 import { GET } from '@/app/api/payrexx/subscription/renewal/route';
 import { creditBalance } from '@/lib/server/ai-credits';

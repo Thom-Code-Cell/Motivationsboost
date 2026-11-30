@@ -1,6 +1,6 @@
 # Produktwirtschaftlichkeit · Variante C
 
-Die Abfragen verwenden freigegebene CHF-Verkäufe und tatsächlich gebuchte Kosten. Testzahlungen und das unveränderte CHF-10-Konto bleiben getrennt. 80 % sind Richtwert und Warnschwelle. Eine Abweichung ändert weder die Preise noch die Credit-Kontingente.
+Die Abfragen verwenden freigegebene CHF-Verkäufe und tatsächlich gebuchte Kosten. Testzahlungen und das unveränderte CHF-10-Konto bleiben getrennt. 80 % sind Richtwert und Warnschwelle. Eine Abweichung ändert weder die Preise noch die Credit-Kontingente. Angebote setzen weiterhin konfigurierte Gebührenobergrenzen, Deckung der direkten Payrexx- und Credit-Kosten sowie die genehmigten KI-Budgetgrenzen voraus.
 
 ## Buchung und Frühwarnungen
 

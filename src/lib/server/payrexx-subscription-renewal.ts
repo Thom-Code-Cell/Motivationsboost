@@ -9,7 +9,7 @@ import { hasCurrentAiApproval, openAIKeyConfigured } from './openai-client';
 import { termsVersion, weeklyLiveWebhookConfiguration } from './payrexx-checkout-config';
 import { canFundPayrexxSubscriptionPeriod } from './payrexx-credit-funding';
 import { databasePool } from './postgres';
-import { meetsPayrexxMinimumMargin } from './payrexx-margin';
+import { coversPayrexxFeesAndAiCredits } from './payrexx-margin';
 import { addBillingMonths } from '../billing-period';
 import { applyLiveSubscriptionTransaction } from './payrexx-subscriptions';
 
@@ -32,7 +32,7 @@ export function subscriptionTerms(plan: RecurringPlan) {
   }[plan];
   const terms = termsVersion.safeParse(process.env.PAYREXX_SUBSCRIPTION_TERMS_VERSION);
   return enabled === 'true' && terms.success && terms.data === approvedSubscriptionTermsVersion &&
-    meetsPayrexxMinimumMargin(plan) ? terms.data : undefined;
+    coversPayrexxFeesAndAiCredits(plan) ? terms.data : undefined;
 }
 
 export function subscriptionRenewalConfiguration() {
