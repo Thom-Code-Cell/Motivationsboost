@@ -432,7 +432,7 @@ test('Android workspace imports a vacancy, completes the dossier and downloads s
   await page.getByRole('button', { name: /Bewerbungsmappe entwerfen.*6 Credits/ }).click();
   await expect(page.getByText(/Ersetze «hiermit bewerbe ich mich»/)).toBeVisible();
   if (testInfo.project.name === 'mobile' && process.env.MOTIVATIONS_ANDROID_ASSETS_DIR) {
-    await page.getByLabel('Bewerbungs-E-Mail', { exact: true }).scrollIntoViewIfNeeded();
+    await page.getByText(/Ersetze «hiermit bewerbe ich mich»/).scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(process.env.MOTIVATIONS_ANDROID_ASSETS_DIR, 'Bewerbungsmappe.png'), scale: 'device' });
   }
   await page.getByRole('checkbox', { name: 'gewählt.txt', exact: true }).check();

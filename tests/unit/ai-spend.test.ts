@@ -7,6 +7,7 @@ import { commercialTextModel, maximumLetterCostChfMicros, providerUsageCost, tex
 const mocks = vi.hoisted(() => ({ pool: undefined as Pool | undefined }));
 vi.mock('@/lib/server/postgres', () => ({ databasePool: () => mocks.pool }));
 import { AiSpendBlocked, DuplicateAiRequest, reserveAiSpend, settleAiSpend } from '@/lib/server/ai-spend-store';
+import { canFundOneTimePayrexxOrder } from '@/lib/server/payrexx-credit-funding';
 import { monthlyAiBudget } from '@/lib/server/ai-budget-limit';
 import { callOpenAI } from '@/lib/server/openai-client';
 import { creditBalance, InsufficientCredits } from '@/lib/server/ai-credits';
@@ -173,6 +174,42 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
       await db.query("UPDATE product_economic_postings SET amount_micros = 300000000 WHERE source_key = 'synthetic-fee'");
       expect((await monthlyAiBudget(db, month)).limitMicros).toBe(80_000_000);
     } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('serializes competing sales and pauses FREE redemptions while paid commitments occupy the budget', async () => {
+    const db = mocks.pool!;
+    vi.stubEnv('MOTIVATIONS_PRODUCT_AI_MONTHLY_LIMIT_MICROS', '200000');
+    vi.stubEnv('PUBLIC_SITE_LAUNCHED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://motivationsboost.th-analytica.com');
+    const users = ['synthetic-sale-1', 'synthetic-sale-2'];
+    await db.query('INSERT INTO "user" (id, "emailVerified") SELECT unnest($1::text[]), true', [users]);
+    const references = users.map(() => randomUUID());
+    try {
+      const admitted = await Promise.all(users.map(async (user, index) => {
+        const client = await db.connect();
+        try {
+          await client.query('BEGIN');
+          const allowed = await canFundOneTimePayrexxOrder(client, 'weekly');
+          if (allowed) await client.query(`INSERT INTO payment_orders
+            (reference_id, user_id, plan, amount, currency, status, accepted_terms_at, live_psp_id)
+            VALUES ($1, $2, 'weekly', 890, 'CHF', 'pending', now(), 44)`, [references[index], user]);
+          await client.query('COMMIT');
+          return allowed;
+        } catch (error) {
+          await client.query('ROLLBACK');
+          throw error;
+        } finally {
+          client.release();
+        }
+      }));
+      expect(admitted.filter(Boolean)).toHaveLength(1);
+      await expect(reserveAiSpend(users[0], randomUUID(), 9000, { credits: 3, sandbox: false, action: 'evidence' }))
+        .rejects.toBeInstanceOf(AiSpendBlocked);
+      expect(await creditBalance(users[0], false)).toBe(3);
+    } finally {
+      await db.query('DELETE FROM payment_orders WHERE reference_id = ANY($1::uuid[])', [references]);
       vi.unstubAllEnvs();
     }
   });
