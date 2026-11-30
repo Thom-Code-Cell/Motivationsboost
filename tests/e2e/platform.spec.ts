@@ -373,13 +373,16 @@ test('Android workspace imports a vacancy, completes the dossier and downloads s
     available: true, cost: 3, balance: 20, paidBalance: 20, starterBalance: 0, paidPass: true,
   } }));
   const job = {
-    title: 'Teamkoordination', location: 'Zurich, Switzerland', employer: 'Synthetic employer',
+    id: 123, board: 'proton', title: 'Teamkoordination', location: 'Zurich, Switzerland', employer: 'Synthetic employer',
     url: 'https://example.test/careers/1',
     description: 'Teamkoordination und Schichtplanung für einen synthetischen Betrieb im Raum Zürich.',
   };
   await page.route('**/api/v2/career/jobs', route => route.fulfill({ json: {
     jobs: [job], sources: [{ employer: 'Synthetic employer', available: true }, { employer: 'Offline feed', available: false }],
   } }));
+  await page.route('**/api/v2/career/jobs?id=123&board=proton', route => route.fulfill({
+    json: { job: { ...job, description: job.description + ' Der Volltext enthält auch die geregelte Übergabe.' } },
+  }));
   await createAccount(page);
   await page.goto('/android');
   await expect(page.getByRole('heading', { name: 'Stellensuche und Bewerbungscoach' })).toBeVisible();
@@ -395,7 +398,7 @@ test('Android workspace imports a vacancy, completes the dossier and downloads s
       .screenshot({ path: join(process.env.MOTIVATIONS_ANDROID_ASSETS_DIR, 'Stellensuche.png'), scale: 'device' });
   }
   await page.getByRole('button', { name: 'Inserat übernehmen' }).click();
-  await expect(page.getByLabel('Text der Stellenanzeige')).toHaveValue(/Teamkoordination/);
+  await expect(page.getByLabel('Text der Stellenanzeige')).toHaveValue(/Der Volltext enthält auch die geregelte Übergabe/);
   await page.getByLabel('Lebenslauf und nachgewiesene Erfahrungen').fill('Ich habe mehrere Jahre ein kleines Team koordiniert und Arbeitsabläufe dokumentiert.');
   await page.getByLabel(/Warum interessiert dich diese Stelle/).fill('Die Schichtplanung aus dem Inserat passt zu meiner Erfahrung.');
   await page.getByLabel(/Ein konkretes Beispiel/).fill('Im laufenden Betrieb musste die Übergabe verbessert werden.');

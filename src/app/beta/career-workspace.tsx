@@ -15,6 +15,20 @@ const labels = {
   it: ['Ricerca di lavoro e supporto alla candidatura', 'I tuoi obiettivi professionali e le tue competenze', 'Regioni separate da virgole', 'Esempio di scrittura o tono desiderato', 'Cerca offerte', 'Nessuna offerta corrispondente in questi elenchi per ora.', 'Corrispondenze', 'Usa questo annuncio', 'Chat sul profilo e sullo stile di scrittura', 'Scrivi al coach o chiedigli una prima domanda.', 'Invia', 'Prepara il dossier di candidatura', 'Curriculum', 'Lettera di motivazione', 'E-mail di candidatura', 'Elementi da verificare', 'Scarica ZIP con file Word', 'Includi solo gli allegati locali selezionati', 'Autorizzo OpenAI a elaborare il testo preparato per questa azione. Prima rimuovi i dati sensibili e superflui.', 'Per il dossier servono il testo del CV e dell’annuncio.', 'Rivedi le bozze e completa i dati mancanti prima di inviarle.', 'Operazione non disponibile. Verifica il pass, i crediti e l’accesso all’IA.', 'Elenchi di datori di lavoro disponibili', 'Elaborazione in corso…', 'Per queste funzioni serve un abbonamento o un pass settimanale attivo.'],
 } as const;
 
+const limitedResults = {
+  de: 'Ein Teil der Inserate fehlt wegen der Grösse der Feeds.',
+  en: 'Some vacancies were omitted because of feed size.',
+  fr: 'Certaines offres manquent en raison de la taille des flux.',
+  it: 'Alcune offerte mancano a causa delle dimensioni degli elenchi.',
+} as const;
+
+const jobUnavailable = {
+  de: 'Die Stellenangaben sind gerade nicht abrufbar. Versuche es später erneut.',
+  en: 'Job information is temporarily unavailable. Please try again later.',
+  fr: 'Les informations sur le poste sont temporairement indisponibles. Réessayez plus tard.',
+  it: 'Le informazioni sull’offerta non sono al momento disponibili. Riprova più tardi.',
+} as const;
+
 const documentKeys = ['cv', 'letter', 'email', 'review'] as const;
 const inputClass = 'block w-full rounded-lg border border-slate-300 p-2 text-slate-900';
 const buttonClass = 'rounded-lg border border-slate-800 px-3 py-2 disabled:opacity-50';
@@ -38,6 +52,7 @@ export function CareerWorkspace({ userId, language, values, balance, paidPass, o
   const [region, setRegion] = useState('');
   const [style, setStyle] = useState('');
   const [jobs, setJobs] = useState<ReturnType<typeof rankCareerJobs> | null>(null);
+  const [omitted, setOmitted] = useState(0);
   const [sources, setSources] = useState<{ employer: string; available: boolean }[]>([]);
   const [messages, setMessages] = useState<CareerMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -53,14 +68,35 @@ export function CareerWorkspace({ userId, language, values, balance, paidPass, o
     setError('');
     setJobs(null);
     setSources([]);
+    setOmitted(0);
     try {
       const response = await fetch('/api/v2/career/jobs', { cache: 'no-store' });
-      const data = await response.json() as { jobs: CareerJob[]; sources: typeof sources };
+      const data = await response.json() as { jobs: CareerJob[]; sources: typeof sources; omitted?: number };
       if (Array.isArray(data.sources)) setSources(data.sources);
       if (!response.ok) throw new Error();
+      setOmitted(data.omitted ?? 0);
       setJobs(rankCareerJobs(data.jobs, cv, preferences, region));
     } catch {
-      setError(unavailable);
+      setError(jobUnavailable[language]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function takeJob(result: CareerJob) {
+    setBusy(true);
+    setError('');
+    try {
+      let fullJob = result;
+      if (result.id && result.board) {
+        const query = new URLSearchParams({ id: String(result.id), board: result.board });
+        const response = await fetch('/api/v2/career/jobs?' + query, { cache: 'no-store' });
+        if (!response.ok) throw new Error();
+        fullJob = (await response.json() as { job: CareerJob }).job;
+      }
+      onJob([fullJob.title, fullJob.employer, fullJob.location, fullJob.url, fullJob.description].join('\n'));
+    } catch {
+      setError(jobUnavailable[language]);
     } finally {
       setBusy(false);
     }
@@ -134,12 +170,13 @@ export function CareerWorkspace({ userId, language, values, balance, paidPass, o
       <label className="block">{regionLabel}<input className={inputClass} placeholder="Bern, Zürich" maxLength={160} value={region} onChange={event => setRegion(event.target.value)} /></label>
       <button type="button" className={buttonClass} disabled={busy || (!preferences.trim() && !cv.trim() && !region.trim())} onClick={() => void search()}>{searchLabel}</button>
       {!!sources.length && <p className="text-sm">{sourceLabel} {sources.filter(source => source.available).length}/{sources.length} · {sources.map(source => (source.available ? '✓ ' : '✗ ') + source.employer).join(' · ')}</p>}
+      {omitted > 0 && <p className="text-sm">{limitedResults[language]}</p>}
       {jobs && <div className="space-y-2">
         {jobs.length === 0 ? <p>{noJobs}</p> : <ul className="space-y-3">{jobs.map(({ job: result, matches }) => <li key={result.url} className="rounded border p-3">
           <a className="font-medium underline" href={result.url} target="_blank" rel="noopener noreferrer">{result.title}</a>
           <p>{result.employer} · {result.location}</p>
           <p className="text-sm">{matchesLabel} · {matches.join(', ')}</p>
-          {result.description && <button type="button" className="underline" onClick={() => onJob([result.title, result.employer, result.location, result.url, result.description].join('\n'))}>{useJobLabel}</button>}
+          {(result.description || result.id) && <button type="button" className="underline" disabled={busy} onClick={() => void takeJob(result)}>{useJobLabel}</button>}
         </li>)}</ul>}
       </div>}
       {!paidPass ? <p className="text-sm">{locked}</p> : <>
