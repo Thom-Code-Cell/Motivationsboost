@@ -1,5 +1,6 @@
 export const careerWorkspaceCopy = {
   de: {
+    transcript: 'Chatverlauf',
     includeEvidence: 'Ausgewählte geprüfte Belege mitsenden',
     searchKeywords: 'Stelle oder Stichwörter',
     radiusCity: 'Startort für die Umkreissuche', radiusNone: 'Gespeicherte Region verwenden', radiusDistance: 'Umkreis (Luftlinie)', radiusExplanation: 'Die Umkreissuche berücksichtigt Stellen mit Koordinaten oder einem bekannten Schweizer Stadtzentrum.',
@@ -26,6 +27,7 @@ export const careerWorkspaceCopy = {
     local: 'Profil und Gespräch bleiben in diesem Browser. Gespeicherte Angaben kannst du unter «Lokalen Arbeitsplatz sichern» exportieren.',
   },
   en: {
+    transcript: 'Chat transcript',
     includeEvidence: 'Share selected reviewed evidence',
     searchKeywords: 'Role or keywords',
     radiusCity: 'Starting city for radius search', radiusNone: 'Use saved region', radiusDistance: 'Radius (straight line)', radiusExplanation: 'Radius search includes listings with coordinates or a known Swiss city centre.',
@@ -52,6 +54,7 @@ export const careerWorkspaceCopy = {
     local: 'The profile and conversation stay in this browser. Export saved information under “Back up your local workspace”.',
   },
   fr: {
+    transcript: 'Historique du chat',
     includeEvidence: 'Partager les justificatifs vérifiés sélectionnés',
     searchKeywords: 'Poste ou mots-clés',
     radiusCity: 'Ville de départ pour le rayon', radiusNone: 'Utiliser la région enregistrée', radiusDistance: 'Rayon à vol d’oiseau', radiusExplanation: 'Le rayon inclut les offres géolocalisées ou situées dans une ville suisse connue.',
@@ -78,6 +81,7 @@ export const careerWorkspaceCopy = {
     local: 'Le profil et la conversation restent dans ce navigateur. Vous pouvez les exporter depuis « Sauvegarder votre espace de travail local ».',
   },
   it: {
+    transcript: 'Cronologia della chat',
     includeEvidence: 'Condividi i riscontri verificati selezionati',
     searchKeywords: 'Ruolo o parole chiave',
     radiusCity: 'Città di partenza per il raggio', radiusNone: 'Usa la regione salvata', radiusDistance: 'Raggio in linea d’aria', radiusExplanation: 'Il raggio include le offerte geolocalizzate o in una città svizzera nota.',

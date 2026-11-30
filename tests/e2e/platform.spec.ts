@@ -659,7 +659,7 @@ test('Android workspace imports a vacancy, completes the dossier and downloads s
   await page.getByRole('checkbox', { name: /Passende und letzte Chatnachrichten/ }).check();
   await consent.check();
   await page.getByRole('button', { name: /Senden.*2 Credits/ }).click();
-  await expect(page.getByText(/Ich habe eine Liste erstellt/)).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Chatverlauf' }).getByText(/Ich habe eine Liste erstellt/)).toBeVisible();
   await page.getByText('Mein Karriereprofil', { exact: true }).click();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Karriereprofil und Chat löschen' }).click();

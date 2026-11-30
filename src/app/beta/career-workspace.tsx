@@ -375,7 +375,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
     <h2 className="text-xl font-semibold">{copy.title}</h2>
     <div className="space-y-3">
       <h3 className="font-semibold">{copy.chat}</h3>
-      {!!messages.length && <ol className="max-h-96 space-y-2 overflow-y-auto" aria-live="polite">
+      {!!messages.length && <ol className="max-h-96 space-y-2 overflow-y-auto" aria-label={copy.transcript} aria-live="polite">
         {messages.map((message, index) => <li key={index} className={message.role === 'assistant' ? 'whitespace-pre-wrap break-words rounded bg-slate-100 p-2' : 'whitespace-pre-wrap break-words rounded border p-2'}>{message.text}</li>)}
       </ol>}
       {chatJobs && renderJobResults(chatJobs)}
