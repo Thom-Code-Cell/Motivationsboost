@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { bravePilotKey, filterWebJobs, webJobSearchInput } from '@/lib/server/brave-job-search';
+import { bravePilotCreditCost, bravePilotKey, filterWebJobs, webJobSearchInput } from '@/lib/server/brave-job-search';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -26,7 +26,7 @@ it('rejects contact details, unexpected applicant data and unconfirmed credit us
   const fields = { role: 'Infirmière', place: 'Genève', country: 'CH', language: 'fr', creditCost: 1, consent: true };
   expect(webJobSearchInput.safeParse(fields).success).toBe(true);
   for (const changes of [{ cv: 'personal data' }, { place: 'test@example.com' }, { role: 'Call 078 123 45 67' },
-    { creditCost: 0 }, { consent: false }]) {
+    { creditCost: 2 }, { consent: false }]) {
     expect(webJobSearchInput.safeParse({ ...fields, ...changes }).success).toBe(false);
   }
 });
@@ -37,6 +37,9 @@ it('requires an isolated prepaid pilot key, explicit allowlist and a short expir
   vi.stubEnv('MOTIVATIONS_BRAVE_PILOT_UIDS', 'synthetic-operator');
   vi.stubEnv('MOTIVATIONS_BRAVE_PILOT_UNTIL', '2026-12-07T00:00:00Z');
   vi.stubEnv('BRAVE_SEARCH_API_KEY', 'synthetic-provider');
+  vi.stubEnv('MOTIVATIONS_METRICS_ADMIN_UIDS', 'synthetic-operator');
+  expect(bravePilotCreditCost('synthetic-operator')).toBe(0);
+  expect(bravePilotCreditCost('someone-else')).toBe(1);
   expect(bravePilotKey('synthetic-operator', now)).toBe('synthetic-provider');
   expect(bravePilotKey('someone-else', now)).toBeUndefined();
   expect(bravePilotKey('synthetic-operator', now + 8 * 86_400_000)).toBeUndefined();

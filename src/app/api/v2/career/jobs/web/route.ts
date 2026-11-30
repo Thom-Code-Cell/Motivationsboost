@@ -5,7 +5,7 @@ import { isRequestOriginAllowed } from '@/lib/security';
 import { requireAppSession } from '@/lib/server/app-session';
 import { InsufficientCredits } from '@/lib/server/ai-credits';
 import { AiSpendBlocked, DuplicateAiRequest } from '@/lib/server/ai-spend-store';
-import { BraveUnavailable, bravePilotKey, searchBraveJobs, webJobSearchInput } from '@/lib/server/brave-job-search';
+import { BraveUnavailable, bravePilotCreditCost, bravePilotKey, searchBraveJobs, webJobSearchInput } from '@/lib/server/brave-job-search';
 
 const noStore = { headers: { 'Cache-Control': 'private, no-store' } };
 const fail = (error: string, status: number) => NextResponse.json({ error }, { ...noStore, status });
@@ -20,7 +20,8 @@ export async function GET() {
   if (process.env.MOTIVATIONS_BRAVE_PILOT_MODE !== 'prepaid-no-reload' || !process.env.BRAVE_SEARCH_API_KEY)
     return NextResponse.json({ enabled: false }, noStore);
   const user = await verifiedUser();
-  return NextResponse.json({ enabled: Boolean(user && bravePilotKey(user)) }, noStore);
+  if (!user || !bravePilotKey(user)) return NextResponse.json({ enabled: false }, noStore);
+  return NextResponse.json({ enabled: true, creditCost: bravePilotCreditCost(user) }, noStore);
 }
 
 export async function POST(request: NextRequest) {
@@ -37,6 +38,7 @@ export async function POST(request: NextRequest) {
   let input;
   try { input = webJobSearchInput.parse(JSON.parse(body)); }
   catch { return fail('invalid_input', 400); }
+  if (input.creditCost !== bravePilotCreditCost(user)) return fail('invalid_input', 400);
 
   try {
     return NextResponse.json({ results: await searchBraveJobs(user, id.data, input, key) }, noStore);

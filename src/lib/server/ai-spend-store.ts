@@ -17,6 +17,7 @@ type CreditCharge = {
   starterOnly?: boolean;
   feature?: 'match' | 'web_job_search';
   action?: 'evidence' | 'chat' | 'dossier';
+  internalSearch?: boolean;
 };
 
 export { commercialAiBudgetLimit } from "./ai-budget-limit";
@@ -87,7 +88,9 @@ async function reserveSpend(userId: string, requestId: string, amount: number,
         if (recent.rowCount) throw new AiSpendBlocked();
       }
       if (charge.requiresPaidPass && !await hasActivePaidPass(db, userId)) throw new PaidPassRequired();
-      const source = await reserveCredits(db, userId, id, charge.credits, charge.sandbox, charge.startCreditEligible, charge.starterOnly);
+      const source = charge.internalSearch && charge.feature === 'web_job_search' && !charge.sandbox
+        ? null
+        : await reserveCredits(db, userId, id, charge.credits, charge.sandbox, charge.startCreditEligible, charge.starterOnly);
       if (source === 'start') {
         const { rowCount } = await db.query(`
           SELECT 1 FROM ai_spend_reservations WHERE user_id = $1 AND created_at >= now() - interval '5 minutes'

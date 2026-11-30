@@ -28,7 +28,7 @@ const inputClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3
 
 export function WebJobSearch({ language, balance, onSpend }: { language: ProductLocale; balance: number; onSpend: () => void }) {
   const t = copy[language];
-  const [enabled, setEnabled] = useState(false);
+  const [creditCost, setCreditCost] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<WebJobResult[] | null>(null);
   const [error, setError] = useState(false);
@@ -36,17 +36,23 @@ export function WebJobSearch({ language, balance, onSpend }: { language: Product
   useEffect(() => {
     const controller = new AbortController();
     void fetch(endpoint, { signal: controller.signal, cache: 'no-store' })
-      .then(async response => { if (response.ok) setEnabled((await response.json()).enabled === true); })
+      .then(async response => {
+        if (!response.ok) return;
+        const config = await response.json();
+        if (config.enabled === true && (config.creditCost === 0 || config.creditCost === webJobSearchCredits)) {
+          setCreditCost(config.creditCost);
+        }
+      })
       .catch(() => {});
     return () => controller.abort();
   }, []);
 
-  if (!enabled) return null;
+  if (creditCost === null) return null;
   const names = new Intl.DisplayNames([language], { type: 'region' });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || balance < webJobSearchCredits) return;
+    if (creditCost === null || busy || balance < creditCost) return;
     const fields = new FormData(event.currentTarget);
     if (!fields.has('consent')) return;
     setBusy(true);
@@ -56,7 +62,7 @@ export function WebJobSearch({ language, balance, onSpend }: { language: Product
       const response = await fetch(endpoint, { method: 'POST', cache: 'no-store',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify({ role: fields.get('role'), place: (fields.get('place') as string).trim(), country: fields.get('country'),
-          language, creditCost: webJobSearchCredits, consent: true }),
+          language, creditCost, consent: true }),
       });
       if (!response.ok) throw new Error('Search unavailable');
       setResults((await response.json()).results);
@@ -81,8 +87,8 @@ export function WebJobSearch({ language, balance, onSpend }: { language: Product
         </select></label>
       </div>
       <label className="flex items-start gap-2 text-sm"><input name="consent" type="checkbox" required />{t.consent}</label>
-      <button type="submit" disabled={busy || balance < webJobSearchCredits} className="rounded-lg border border-slate-800 px-3 py-2 disabled:opacity-50">
-        {t.search} · {webJobSearchCredits} Credit
+      <button type="submit" disabled={busy || balance < creditCost} className="rounded-lg border border-slate-800 px-3 py-2 disabled:opacity-50">
+        {t.search} · {creditCost} {creditCost === 1 ? 'Credit' : 'Credits'}
       </button>
     </form>
     {error && <p role="alert">{t.unavailable}</p>}

@@ -14,7 +14,7 @@ export const webJobSearchInput = z.object({
   place: z.union([z.literal(''), roleOrPlace]),
   country: z.enum(webJobSearchCountries),
   language: z.enum(productLocales),
-  creditCost: z.literal(webJobSearchCredits),
+  creditCost: z.union([z.literal(0), z.literal(webJobSearchCredits)]),
   consent: z.literal(true),
 }).strict();
 
@@ -93,6 +93,11 @@ export function bravePilotKey(userId: string, now = Date.now()) {
   return process.env.BRAVE_SEARCH_API_KEY || undefined;
 }
 
+export function bravePilotCreditCost(userId: string) {
+  const operator = (process.env.MOTIVATIONS_METRICS_ADMIN_UIDS ?? '').split(',').some(id => id.trim() === userId);
+  return operator ? 0 : webJobSearchCredits;
+}
+
 export class BraveUnavailable extends Error {}
 
 export async function searchBraveJobs(userId: string, requestId: string, values: SearchInput, key: string) {
@@ -103,7 +108,8 @@ export async function searchBraveJobs(userId: string, requestId: string, values:
     freshness: 'pm', safesearch: 'strict', spellcheck: 'false', result_filter: 'web', text_decorations: 'false',
   }).toString();
   const spend = await reserveAiSpend(userId, requestId, reservationMicros, {
-    credits: webJobSearchCredits, sandbox: false, feature: 'web_job_search',
+    credits: webJobSearchCredits, sandbox: false, feature: 'web_job_search', startCreditEligible: false,
+    internalSearch: values.creditCost === 0 && bravePilotCreditCost(userId) === 0,
   });
   let results: WebJobResult[];
   try {

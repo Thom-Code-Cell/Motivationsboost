@@ -312,6 +312,39 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
     const settled = await mocks.pool!.query(readFileSync('scripts/product-economics.sql', 'utf8'));
     expect(settled.rows[0]).toMatchObject({ plan: 'portfolio', status: 'below_80_percent', operating_margin_pct: '70.00', operator_closed: false });
   });
+  it('keeps internal Brave verification on the production budget without debit and bars the FREE fallback', async () => {
+    vi.stubEnv('MOTIVATIONS_PRODUCT_AI_MONTHLY_LIMIT_MICROS', '1000000');
+    vi.stubEnv('MOTIVATIONS_METRICS_ADMIN_UIDS', 'web-operator');
+    vi.stubEnv('PUBLIC_SITE_LAUNCHED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://motivationsboost.th-analytica.com');
+    const db = mocks.pool!;
+    const provider = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ type: 'search' }));
+    vi.stubGlobal('fetch', provider);
+    const choices = { role: 'Nurse', place: 'Bern', country: 'CH', language: 'en', consent: true, creditCost: 0 } as const;
+    try {
+      await db.query('INSERT INTO "user" (id,"emailVerified") VALUES ($1,true), ($2,true)', ['web-operator', 'web-free']);
+      expect(await creditBalance('web-free', false)).toBe(3);
+      await expect(searchBraveJobs('web-free', randomUUID(), { ...choices, creditCost: 1 }, 'synthetic-brave'))
+        .rejects.toBeInstanceOf(InsufficientCredits);
+      expect(provider).not.toHaveBeenCalled();
+      expect(await creditBalance('web-free', false)).toBe(3);
+      await expect(searchBraveJobs('web-operator', randomUUID(), choices, 'synthetic-brave')).resolves.toEqual([]);
+      await expect(searchBraveJobs('web-operator', randomUUID(), choices, 'synthetic-brave')).rejects.toBeInstanceOf(AiSpendBlocked);
+      expect(provider).toHaveBeenCalledTimes(1);
+      const { rows: [spend] } = await db.query(`SELECT product_month::text, actual_micros, starter_credit
+        FROM ai_spend_reservations WHERE user_id = 'web-operator'`);
+      expect(spend).toMatchObject({ product_month: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), actual_micros: 8000, starter_credit: false });
+      const { rows: [budget] } = await db.query('SELECT attempts FROM brave_job_search_pilot');
+      expect(budget.attempts).toBe(1);
+    } finally {
+      await db.query("DELETE FROM ai_spend_reservations WHERE user_id IN ('web-operator','web-free')");
+      await db.query('DELETE FROM "user" WHERE id IN ($1,$2)', ['web-operator', 'web-free']);
+      await db.query('UPDATE brave_job_search_pilot SET attempts = 0');
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('atomically caps lifetime web searches and never retries or loses a paid credit on provider failure', async () => {
     vi.stubEnv('MOTIVATIONS_PRODUCT_AI_MONTHLY_LIMIT_MICROS', '1000000');
     const db = mocks.pool!;
