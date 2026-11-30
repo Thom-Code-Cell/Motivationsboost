@@ -51,7 +51,7 @@ describe.skipIf(!connection)('Payrexx renewal in isolated PostgreSQL', () => {
     mocks.pool = new Pool({ connectionString: url.toString() });
     await mocks.pool.query('CREATE TABLE "user" (id text PRIMARY KEY, "emailVerified" boolean NOT NULL)');
     for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql',
-      '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql',
+      '009_payrexx_sandbox_checkout.sql', '010_payrexx_sandbox_status.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql',
       '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql']) {
       await mocks.pool.query(readFileSync(`migrations/${file}`, 'utf8'));
     }

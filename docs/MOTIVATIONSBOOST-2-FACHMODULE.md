@@ -8,15 +8,15 @@ Die vier bestehenden Greenhouse-Feeds bleiben enthalten. Ergänzt wurden sechzeh
 
 Die öffentlichen Endpunkte lieferten bei der Prüfung am 30. November 2026 25 Treffer bei Swissquote, 43 bei Sika, 1 bei Inter IKEA Group, 1 bei SGS, 24 bei Eurofins, 52 bei AFRY, 30 bei Accor, 10 bei MET Group, 33 bei Bosch, 6 bei Wüest Partner, 3 bei Syntegon und 60 bei CERN. Das ist ein Anbieter-Schnappschuss und keine Marktstatistik. Der Radius basiert auf Koordinaten aus den Quellen oder dem bekannten Schweizer Stadtzentrum und misst Luftlinie. Für flächendeckende Portale, Job-Room und EURES fehlt eine für dieses Produkt bestätigte Zugriffsmöglichkeit. [SmartRecruiters Posting API](https://developers.smartrecruiters.com/docs/posting-api) · [SECO Job-Room](https://www.arbeit.swiss/en/employers/faq-on-the-job-registration-requirement)
 
-## Gesprächskontext
-
-### Optionale Websuche mit Brave
+## Optionale Websuche mit Brave
 
 Brave Search nennt USD 5 je 1'000 Suchabfragen. Ein Abruf kostet bei kalkuliertem USD/CHF-Risikokurs 1.21 und 25 % Reserve rund CHF 0.007563. Diese Rechnung berücksichtigt den Suchabruf. Modell- und Infrastrukturkosten müssten getrennt reserviert werden. Die Standardbedingungen erlauben eine flüchtige Verarbeitung für die Anwendung. Für dauerhafte Speicherung sowie zusätzliche Nutzungsrechte ist eine passende Vereinbarung erforderlich. Auf Stelleninserate finden weiterhin die Rechte des jeweiligen Anbieters Anwendung. [Preise](https://brave.com/search/api/#pricing) · [API-Bedingungen](https://api-dashboard.search.brave.com/documentation/resources/terms-of-service)
 
 Ein Pilot benötigt explizite Freigabe zur Kontoaktivierung mit Zahlungsmittel. Er beginnt mit Prepaid, ausgeschalteter automatischer Aufladung und einem Anbieter-Monatslimit. Zusätzlich braucht es vor jedem Abruf eine serverseitige, atomare Reservierung und ein globales Monatslimit. Pro bewusst ausgelöster Suche ist höchstens ein Abruf ohne automatische Wiederholung vorgesehen. Suchbegriffe beziehen sich auf Rolle und Region. Ergebnisse im Pilot bleiben flüchtig und verlinken zur Quelle. [Brave-Support zu Limits](https://api-dashboard.search.brave.com/documentation/resources/help-feedback)
 
 Die API-Ergebnisqualität wird erst mit freigegebenem Zugang messbar. Der Pilot prüft die ersten zehn Resultate für regionale Rollen in der Deutschschweiz, Romandie und im Tessin sowie für nationale und internationale Suchen. Bewertet werden Relevanz, Aktualität, Originalinserate, Dubletten und abgelaufene Anzeigen. Job-Room und EURES ergänzen das Verzeichnis bis dahin als direkte Zugänge. [arbeit.swiss](https://www.arbeit.swiss/de/stellensuchende/berufliche-mobilitaet-in-der-euefta) · [EURES](https://eures.europa.eu/jobseekers_en)
+
+## Gesprächskontext
 
 Aus dem Verlauf fallende Nutzeraussagen bleiben als lokale, gekürzte Auszüge mit maximal 100 Einträgen erhalten. Die Auswahl berücksichtigt passende Stichwörter und neuere Aussagen. Nutzende können gespeicherte Auszüge löschen und den ausgewählten Kontext vor der Freigabe ansehen. Das System setzt keine Antwort des Assistenten mit einer bestätigten Tatsache gleich. Sicherung und Löschfunktion verwenden das bestehende Karriereformat mit optionalen Erweiterungsfeldern.
 
