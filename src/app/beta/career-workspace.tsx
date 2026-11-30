@@ -15,6 +15,7 @@ import { createApplicationDocument } from '@/lib/application-document-export';
 import { productDraftCopy } from '@/lib/product-draft-copy';
 import { ApplicationReviewEditor } from './application-review';
 import { CareerMatchPanel } from './career-match';
+import { recordProductEvent } from '@/lib/site-telemetry';
 
 const labels = {
   de: ['Stellensuche und Bewerbungscoach', 'Dein Berufsziel und deine Fähigkeiten', 'Regionen, mit Kommas getrennt', 'Schreibprobe oder gewünschter Ton', 'Stellen suchen', 'Derzeit keine passenden Stellen aus diesen Arbeitgeberfeeds.', 'Übereinstimmungen', 'Inserat übernehmen', 'Profil- und Stilchat', 'Schreib dem Coach oder bitte ihn um eine Einstiegsfrage.', 'Senden', 'Bewerbungsmappe entwerfen', 'Lebenslauf', 'Motivationsschreiben', 'Bewerbungs-E-Mail', 'Prüfliste', 'ZIP mit Word-Dateien herunterladen', 'Nur gewünschte lokale Anhänge einschliessen', 'Ich erlaube OpenAI, die für diese Aktion vorbereiteten Texte zu verarbeiten. Entferne vorher sensible und unnötige Angaben.', 'Für die Mappe sind Lebenslauftext und Stellenanzeige erforderlich.', 'Bitte prüfe die Entwürfe und ergänze fehlende Angaben vor dem Versand.', 'Diese Aktion war gerade nicht möglich. Prüfe Pass, Guthaben und KI-Freigabe.', 'Verfügbare Arbeitgeberfeeds', 'Bearbeitung läuft …', 'Aktive Abos und Wochenpässe schalten diese Funktionen frei.'],
@@ -151,6 +152,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
         if (await saveMemory(current => ({ ...current, radar: { ...radar, lastChecked, seen } }))) {
           setJobs({ ...result, newUrls });
           if (!healthy) setError(jobUnavailable[language]);
+          else recordProductEvent('job_radar');
         }
       } catch {
         await saveMemory(current => ({ ...current, radar: { ...radar, lastChecked } }));
@@ -214,6 +216,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
       const result = await fetchJobs(cv, preferences, region);
       setJobs(result);
       if (!result.sources.some(source => source.available)) throw new Error('No employer feed available');
+      recordProductEvent('job_search');
     } catch {
       setError(jobUnavailable[language]);
     } finally {
@@ -299,6 +302,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
         folder?.file(entry.id + '-' + filename, entry.file);
       }
       const url = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
+      if (reviewNotice.active && reviewNotice.enabled.some(kind => dossier[kind].trim())) recordProductEvent('review_export');
       const link = document.createElement('a');
       link.href = url;
       link.download = 'motivationsboost-application.zip';
@@ -318,6 +322,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
     try {
       const text = reviewForDocument(dossier[key], key, reviewNotice, documentLanguage);
       const url = URL.createObjectURL(await createApplicationDocument(text, 'pdf'));
+      if (reviewNotice.active && reviewNotice.enabled.includes(key)) recordProductEvent('review_export');
       const link = document.createElement('a');
       link.href = url;
       link.download = key + '.pdf';

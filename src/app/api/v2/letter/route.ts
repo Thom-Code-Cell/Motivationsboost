@@ -6,6 +6,7 @@ import { AiSpendBlocked, commercialAiBudgetLimit, DuplicateAiRequest, reserveAiS
 import { commercialTextModel, maximumLetterCostChfMicros, previewTextModel, providerTokenCounts, providerUsageCost } from '@/lib/ai-spend';
 import { callOpenAI, getOpenAIKey, hasCurrentAiApproval, OpenAIRequestError } from '@/lib/server/openai-client';
 import { creditStatus, InsufficientCredits } from '@/lib/server/ai-credits';
+import { recordAiError } from '@/lib/server/product-telemetry';
 import { isInternalTestMode } from '@/lib/server/internal-test';
 import { letterCredits } from '@/lib/plans';
 import { isCareerEconomicsApproved } from '@/lib/career-economics';
@@ -115,6 +116,7 @@ export async function POST(request: NextRequest) {
     const selected = letter && validateEvidenceSelection(letter, bank);
     if (!selected) {
       await settleAiSpend(spendId, actual, true);
+      await recordAiError();
       return NextResponse.json({ letter: guidedLetter(values), mode: 'evidence-template' }, noStore);
     }
     if (process.env.VERCEL_ENV === 'preview') {
@@ -125,7 +127,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const rejectedBeforeProcessing = error instanceof OpenAIRequestError &&
       ([400, 401, 403, 404, 422, 429].includes(error.status) || error.code === 'approval_expired');
-    await settleAiSpend(spendId, rejectedBeforeProcessing ? 0 : actual, true).catch(() => {});
+    await Promise.allSettled([settleAiSpend(spendId, rejectedBeforeProcessing ? 0 : actual, true), recordAiError()]);
     if (process.env.VERCEL_ENV === 'preview') {
       console.warn('OpenAI preview letter request failed', error instanceof OpenAIRequestError
         ? { status: error.status, code: error.code, providerRequestId: error.providerRequestId }

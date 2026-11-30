@@ -15,6 +15,7 @@ import { AiSpendBlocked, DuplicateAiRequest, reserveAiSpend, settleAiSpend } fro
 import { PaidPassRequired, InsufficientCredits } from '@/lib/server/ai-credits';
 import { callOpenAI, hasCurrentAiApproval, openAIKeyConfigured, OpenAIRequestError } from '@/lib/server/openai-client';
 import { searchCareerJobFeeds } from '@/lib/server/career-jobs';
+import { recordAiError } from '@/lib/server/product-telemetry';
 
 const noStore = { headers: { 'Cache-Control': 'private, no-store' } };
 const shared = {
@@ -158,7 +159,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const rejectedBeforeProcessing = error instanceof OpenAIRequestError &&
       ([400, 401, 403, 404, 422, 429].includes(error.status) || error.code === 'approval_expired');
-    await settleAiSpend(spend, rejectedBeforeProcessing ? 0 : actual, true).catch(() => {});
+    await Promise.allSettled([settleAiSpend(spend, rejectedBeforeProcessing ? 0 : actual, true), recordAiError()]);
     return failure('generation_failed', 502);
   }
 }

@@ -24,7 +24,7 @@ In der EU bestimmt Art. 22 DSGVO, unter welchen Voraussetzungen ausschliesslich 
 
 Die aktuelle Funktions- und Tarifmatrix, die FREE-Verbrauchsregeln und der Prüfpfad für die Freigabe stehen in der [Wirtschaftlichkeitsmatrix](./MOTIVATIONSBOOST-2-ECONOMICS.md).
 
-Chat und Stellenanalyse verwenden die bestehenden Berechtigungen und reservieren vor dem Provideraufruf je zwei Credits. Die Bewerbungsmappe verwendet sechs Credits und die Belegauswahl für das einzelne Schreiben weiterhin drei. Der Tarifcode reserviert höchstens CHF 0.01 pro eingesetztem Credit für KI. Der effektive, anhand der Token berechnete Betrag kann tiefer sein. Bei unklarem Providerverbrauch bleibt die Reserve offen. Die Suche selbst nutzt keine kostenpflichtige Such-API. Datenbank-, Hosting-, Support- und Zahlungsgebühren sind in der folgenden Modellrechnung offen.
+Für zahlende Nutzer reservieren Chat und Stellenanalyse je zwei Credits vor dem Provideraufruf. Verifizierte FREE-Konten erhalten einmalig drei Credits. Ein FREE-Chat kostet einen Credit, eine Stellenanalyse oder ein vollständiges Motivationsschreiben drei. Die Bewerbungsmappe verwendet sechs Credits und die Belegauswahl für das einzelne Schreiben weiterhin drei. Der Tarifcode reserviert höchstens CHF 0.01 pro eingesetztem Credit für KI. Der effektive, anhand der Token berechnete Betrag kann tiefer sein. Bei unklarem Providerverbrauch bleibt die Reserve offen. Die Suche selbst nutzt keine kostenpflichtige Such-API. Datenbank-, Hosting-, Support- und Zahlungsgebühren sind in der folgenden Modellrechnung offen.
 
 | Angebot | Öffentlicher Preis | KI-Reservierungsobergrenze aus dem vollen Kontingent |
 | --- | ---: | ---: |
@@ -37,6 +37,10 @@ Chat und Stellenanalyse verwenden die bestehenden Berechtigungen und reservieren
 | Zusatzpaket gross | CHF 19.90 | CHF 1.00 je Paket |
 
 Das Jahr mit vollständigem Verbrauch, PLUS mit vollständigem Verbrauch, hohe FREE-Nutzung und wiederholte fehlgeschlagene Anfragen sind gesondert zu prüfen. Die 80-%-Marge erfordert einen Nettoerlös nach den anwendbaren Abzügen und vollständige variable Kosten je Szenario. Anbieterabrechnung, Schweizer Steuerbehandlung, Payrexx-Auszahlungen und Infrastrukturverbrauch fehlen als Belege. Die Produktivmarge bleibt offen. [OpenAI API Preise](https://developers.openai.com/api/docs/pricing)
+
+## Erfolgsmessung
+
+Die [Mess- und Abnahmedokumentation](./MOTIVATIONSBOOST-2-MEASUREMENT.md) beschreibt die Einwilligung für öffentliche Seiten, aggregierte Produktkennzahlen, den Admin-Zugriff, die Margenwarnung und die Voraussetzungen für die produktive Messung.
 
 ## Nachweise und verbleibende Abnahme
 

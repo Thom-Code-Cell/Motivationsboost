@@ -189,6 +189,18 @@ test('blocks anonymous access and cross-site application writes', async ({ reque
   })).status()).toBe(403);
 });
 
+test('keeps visitor analytics out of private pages and denies metrics to non-admin accounts', async ({ page }) => {
+  await createAccount(page);
+  await expect(page.locator('script[src*="insights"]')).toHaveCount(0);
+  const api = await page.request.get('/api/admin-stats');
+  expect(api.status()).toBe(404);
+  expect(api.headers()['cache-control']).toContain('no-store');
+  expect(api.headers()['x-robots-tag']).toContain('noindex');
+  const admin = await page.goto('/admin');
+  expect(admin?.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'Interne Produktkennzahlen' })).toHaveCount(0);
+});
+
 test('shows the verified FREE balance and offers chat without payment information', async ({ page }) => {
   let remaining = 3;
   await page.route('**/api/v2/letter', route => route.fulfill({ json: {

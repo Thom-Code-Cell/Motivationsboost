@@ -1,5 +1,7 @@
 'use client';
 
+import { recordProductEvent } from '@/lib/site-telemetry';
+
 import { useState } from 'react';
 import { useProductLanguage } from '@/components/product-language';
 import { maximumRecognizedTextLength, ocrLanguages, OcrPageLimit, recognizeDocumentText, type OcrLanguage } from '@/lib/local-ocr';
@@ -41,6 +43,7 @@ export function DocumentOcr({ document, onSave, onUse }: {
     try {
       const result = await recognizeDocumentText(document.file, document.name, language ?? documentLanguage[locale], setProgress);
       if (result) {
+        recordProductEvent('ocr');
         setText(result);
         setManualReview(true);
       } else setMessage(words[7]);

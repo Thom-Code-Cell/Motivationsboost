@@ -78,7 +78,7 @@ WITH months AS (
     AND p.payrexx_transaction_id IS NOT NULL AND p.accepted_terms_at IS NOT NULL
   GROUP BY GROUPING SETS ((m.month, p.plan), (m.month))
 )
-SELECT m.month, plan, postings, net_revenue AS revenue_chf_micros, payment_fees AS payment_fee_chf_micros,
+SELECT m.month::text AS month, plan, postings, net_revenue AS revenue_chf_micros, payment_fees AS payment_fee_chf_micros,
   acquisition AS acquisition_chf_micros, support AS support_chf_micros, operations AS operations_chf_micros,
   new_paying_customers, round(acquisition / nullif(new_paying_customers, 0)) AS acquisition_per_new_payer_chf_micros,
   round(net_revenue / nullif(new_paying_customers, 0)) AS revenue_per_new_payer_chf_micros,

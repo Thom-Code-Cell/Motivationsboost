@@ -4,6 +4,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useProductLanguage } from '@/components/product-language';
 import { applicationInput } from '@/lib/application-input';
 import { applicationDetailCopy, productApplicationsCopy } from '@/lib/product-applications-copy';
+import { recordProductEvent } from '@/lib/site-telemetry';
 import {
   additionalApplicationStatuses, browserApplicationStatuses, createApplicationBackup, mergeBrowserApplications, readApplicationBackup, readBrowserApplications,
   updateBrowserApplicationStatus, writeBrowserApplications, type BrowserApplication,
@@ -73,7 +74,10 @@ export function Applications({ userId, internal = false }: { userId: string; int
       status: 'Entwurf',
       applicationDate: new Date().toISOString(),
       dueDate: dueDate || undefined,
-    }])) setForm(emptyForm);
+    }])) {
+      setForm(emptyForm);
+      recordProductEvent('application_add');
+    }
   }
 
   async function merge(incoming: unknown, description: ApplicationMessage) {

@@ -11,6 +11,8 @@ import { canFundOneTimePayrexxOrder } from '@/lib/server/payrexx-credit-funding'
 import { monthlyAiBudget } from '@/lib/server/ai-budget-limit';
 import { callOpenAI } from '@/lib/server/openai-client';
 import { creditBalance, InsufficientCredits } from '@/lib/server/ai-credits';
+import { readAdminMetrics, recordMarginWarning } from '@/lib/server/admin-telemetry';
+import { recordAiError, recordAuthenticatedTelemetry } from '@/lib/server/product-telemetry';
 
 it('books the standard uncached token rates and rejects invalid usage reports', () => {
   expect(providerUsageCost({ input_tokens: 1000, output_tokens: 1000 })).toBe(6600);
@@ -59,7 +61,7 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
     mocks.pool = new Pool({ connectionString: connection, options: `-c search_path=${schema}` });
     await mocks.pool.query('CREATE TABLE "user" (id text PRIMARY KEY, "emailVerified" boolean NOT NULL DEFAULT false, "createdAt" timestamptz NOT NULL DEFAULT now())');
     await mocks.pool.query("INSERT INTO \"user\" (id) VALUES ('synthetic-1'), ('synthetic-2')");
-    for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql', '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql', '017_free_start_credits.sql', '018_free_credit_debits.sql']) {
+    for (const file of ['001_app_data.sql', '004_payrexx_orders.sql', '007_ai_spend_reservations.sql', '008_payrexx_entitlement_reference.sql', '009_payrexx_sandbox_checkout.sql', '012_credit_and_product_costs.sql', '014_payrexx_weekly_production.sql', '015_payrexx_credit_packs.sql', '016_payrexx_subscription_ledger.sql', '017_free_start_credits.sql', '018_free_credit_debits.sql', '019_product_telemetry.sql']) {
       await mocks.pool.query(readFileSync(`migrations/${file}`, 'utf8'));
     }
   });
@@ -180,6 +182,37 @@ describe.skipIf(!connection)('PostgreSQL spend reservations', () => {
       await db.query('DELETE FROM ai_spend_reservations WHERE user_id = $1', ['synthetic-free-chat']);
       await db.query('DELETE FROM "user" WHERE id = $1', ['synthetic-free-chat']);
       await db.query('UPDATE ai_product_spend SET committed_micros = 0');
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('aggregates anonymous events and surfaces below-target product margins in the private metrics snapshot', async () => {
+    const db = mocks.pool!;
+    vi.stubEnv('NEXT_PUBLIC_MOTIVATIONS_INTERNAL_TELEMETRY_ENABLED', 'true');
+    vi.stubEnv('BETTER_AUTH_SECRET', 'synthetic-secret-for-telemetry-only-123');
+    vi.stubEnv('MOTIVATIONS_VERCEL_ANALYTICS_TOKEN', '');
+    try {
+      await recordAuthenticatedTelemetry('active', 'synthetic-1');
+      await recordAuthenticatedTelemetry('active', 'synthetic-1');
+      await recordAuthenticatedTelemetry('review_export', 'synthetic-1');
+      await recordAiError();
+      await db.query(`
+        INSERT INTO product_economic_postings (source_key, month, plan, category, amount_micros) VALUES
+        ('synthetic-metrics-revenue', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'weekly', 'net_sales', 10000000),
+        ('synthetic-metrics-cost', date_trunc('month', now() AT TIME ZONE 'Europe/Zurich'), 'weekly', 'payment_fee', 4000000)`);
+      await recordMarginWarning();
+      await recordMarginWarning();
+      const data = await readAdminMetrics();
+      expect(data.activity.today).toBe('1');
+      expect(data.functions).toEqual(expect.arrayContaining([{ event: 'review_export', total: '1' }, { event: 'ai_error', total: '1' }]));
+      expect(data.alerts).toEqual(expect.arrayContaining(['weekly', 'portfolio']));
+      expect(data.functions).toContainEqual({ event: 'margin_below_target', total: '2' });
+      expect(data.traffic).toEqual({ status: 'unconfigured' });
+      expect(JSON.stringify(data)).not.toContain('synthetic-1');
+    } finally {
+      await db.query("DELETE FROM product_economic_postings WHERE source_key LIKE 'synthetic-metrics-%'");
+      await db.query('DELETE FROM product_active_daily');
+      await db.query('DELETE FROM product_telemetry_daily');
       vi.unstubAllEnvs();
     }
   });

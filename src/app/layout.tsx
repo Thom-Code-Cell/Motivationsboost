@@ -2,6 +2,8 @@ import type {Metadata} from 'next';
 import './globals.css';
 import { ProductLanguageProvider } from '@/components/product-language';
 import { Toaster } from "@/components/ui/toaster";
+import { PublicTelemetry } from '@/components/public-telemetry';
+import { publicProductApproved } from '@/lib/public-product';
 
 export const metadata: Metadata = {
   title: 'Motivationsboost | KI-Bewerbungsplattform',
@@ -14,10 +16,15 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const production = process.env.VERCEL_ENV === 'production' && publicProductApproved();
   return (
     <html lang="de" className="h-full">
       <body className="font-sans antialiased h-full">
-        <ProductLanguageProvider>{children}</ProductLanguageProvider>
+        <ProductLanguageProvider>
+          {children}
+          {production && <PublicTelemetry analytics={process.env.MOTIVATIONS_WEB_ANALYTICS_ENABLED === 'true'}
+            speed={process.env.MOTIVATIONS_SPEED_INSIGHTS_ENABLED === 'true'} />}
+        </ProductLanguageProvider>
         <Toaster />
       </body>
     </html>

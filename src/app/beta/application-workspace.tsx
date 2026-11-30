@@ -19,6 +19,7 @@ import { applicationReviewSchema, defaultApplicationReview, reviewForDocument, r
 import { applicationReviewCopy } from '@/lib/application-review-copy';
 import { createApplicationDocument, UnsupportedApplicationPdf, type ApplicationDocumentFormat } from '@/lib/application-document-export';
 import { ApplicationReviewEditor, ApplicationReviewSettings } from './application-review';
+import { recordProductEvent } from '@/lib/site-telemetry';
 import { readLocalRecord, updateLocalRecord } from '@/lib/local-workspace';
 import { guidedLetter, letterDraftInput, prepareExternalDraftInput } from '@/lib/letter-draft';
 import { evidenceItem, evidenceKinds, type EvidenceItem } from '@/lib/letter-evidence';
@@ -109,6 +110,10 @@ function AuthenticatedBetaPage({ android, billing, deletionRequested }: { androi
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const sessionId = session?.user.id;
+  useEffect(() => {
+    if (sessionId) recordProductEvent('active');
+  }, [sessionId]);
   if (isPending) return <main lang={locale} className="mx-auto max-w-3xl px-5 py-10"><p>{words.checking}</p></main>;
   if (!session) return <main lang={locale} className="mx-auto max-w-3xl space-y-6 px-5 py-10">
     <Header />
@@ -349,6 +354,7 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
     setExporting(true);
     try {
       const blob = await createApplicationDocument(reviewForDocument(text, kind, reviewNotice, documentLanguage), format);
+      if (reviewNotice.active && reviewNotice.enabled.includes(kind) && noticeText) recordProductEvent('review_export');
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
