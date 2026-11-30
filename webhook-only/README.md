@@ -7,13 +7,14 @@ This small Next.js project exists only to receive signed Payrexx webhooks. It do
 - Project name: `motivationsboost-payrexx-webhook-preview`
 - Root directory: `webhook-only`
 - Expose Preview deployments so Payrexx can reach this service. Keep the main `motivationsboost-preview` project behind SSO.
-- Connect the `motivationsboost-preview-db` Neon database to this project for **Preview only**. The integration supplies `DATABASE_URL` as an encrypted environment variable.
+- Reuse the existing `preview/codex/motivationsboost-payrexx-reconciliation-20261127` branch of `motivationsboost-preview-db` for **Preview only**. The branch contains the webhook event table. Use the dedicated role with column-level INSERT and event-hash SELECT.
+- Configure the branch connection as a sensitive Preview variable on this webhook-only project. Automatic Neon branching is unnecessary for this receiver.
 
 ## Preview environment variables
 
 - `PAYREXX_WEBHOOK_ENABLED=true`
 - `PAYREXX_WEBHOOK_SIGNING_KEY=<signing secret generated for the Payrexx webhook>`
-- `DATABASE_URL=<supplied by the Neon integration>`
+- `PAYREXX_PREVIEW_DATABASE_URL=<dedicated connection for the isolated Neon branch>`
 
 Set the first two variables as encrypted Preview values. Never use these settings in Production.
 
