@@ -29,6 +29,46 @@ async function createAccount(page: Page) {
   return email;
 }
 
+test('applications and billing are separate pages and old payment links still work', async ({ page }) => {
+  await page.route('**/api/payrexx/checkout*', route => route.fulfill({ json: {
+    enabled: true, sandbox: false, termsVersion: 'synthetic-terms',
+    active: false, canResume: false, canReconcile: false,
+  } }));
+  await page.route('**/api/payrexx/subscription', route => route.fulfill({ json: {
+    offers: [{ plan: 'monthly', termsVersion: 'synthetic-terms' }],
+  } }));
+
+  await page.goto('/app/tarife');
+  await expect(page.getByRole('button', { name: 'Anmelden', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Wochenpass' })).toHaveCount(0);
+
+  await createAccount(page);
+  await expect(page.getByRole('heading', { name: 'Meine Bewerbungen' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Wochenpass' })).toHaveCount(0);
+  const draft = page.getByRole('textbox', { name: 'Lebenslauf und nachgewiesene Erfahrungen' });
+  await draft.fill('Synthetische Erfahrungen, die beim Seitenwechsel erhalten bleiben.');
+
+  const navigation = page.getByRole('navigation', { name: 'Arbeitsbereich' });
+  await navigation.getByRole('link', { name: 'Tarife & Credits' }).click();
+  await expect(page).toHaveURL(/\/app\/tarife$/);
+  await expect(navigation.getByRole('link', { name: 'Tarife & Credits' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Wochenpass' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Zusatzpaket klein' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Monatsabo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Meine Bewerbungen' })).toHaveCount(0);
+
+  await navigation.getByRole('link', { name: 'Bewerbungen', exact: true }).click();
+  await expect(draft).toHaveValue('Synthetische Erfahrungen, die beim Seitenwechsel erhalten bleiben.');
+
+  await page.goto('/app#monthly');
+  await expect(page).toHaveURL(/\/app\/tarife#monthly$/);
+  await expect(page.getByRole('heading', { name: 'Monatsabo' })).toBeVisible();
+
+  await page.goto('/app?payment=pending&lang=de');
+  await expect(page).toHaveURL(/\/app\/tarife\?payment=pending&lang=de$/);
+  await expect(page.getByRole('heading', { name: 'Wochenpass' })).toBeVisible();
+});
+
 test('account session persists and exposes only its own application data', async ({ page, browser, baseURL }, testInfo) => {
   const email = await createAccount(page);
   await page.getByLabel('Stelle', { exact: true }).fill('Betriebsleitung');
@@ -343,6 +383,7 @@ test('automatically reconciles an open weekly test payment', async ({ page }) =>
   });
 
   await createAccount(page);
+  await page.goto('/app?payment=pending');
   await expect(page.getByText(/Dein Testzugang ist aktiv/)).toBeVisible();
   expect(checked).toBe(true);
 });

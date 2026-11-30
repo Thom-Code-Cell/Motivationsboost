@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { createAuthClient } from 'better-auth/react';
 import { Applications } from './applications';
 import { ProductLanguagePicker, useProductLanguage } from '@/components/product-language';
@@ -19,6 +20,7 @@ import { guidedLetter, letterDraftInput, prepareExternalDraftInput } from '@/lib
 import { evidenceItem, evidenceKinds, type EvidenceItem } from '@/lib/letter-evidence';
 import { letterStyleHints, letterReviewCopy } from '@/lib/letter-style-review';
 import { letterCredits } from '@/lib/plans';
+import { applicationWorkspacePath, billingWorkspacePath } from '@/lib/workspace-routes';
 
 const auth = createAuthClient();
 const fields = ['cv', 'job', 'motivation', 'example', 'contribution'] as const;
@@ -52,10 +54,10 @@ function restoredDraft(stored: unknown) {
   return { values, letter: typeof result.letter === 'string' ? result.letter.slice(0, 30000) : '', evidence };
 }
 
-export function ApplicationWorkspace({ android = false, deletionRequested = false }: { android?: boolean; deletionRequested?: boolean } = {}) {
+export function ApplicationWorkspace({ android = false, billing = false, deletionRequested = false }: { android?: boolean; billing?: boolean; deletionRequested?: boolean } = {}) {
   return process.env.NEXT_PUBLIC_INTERNAL_TEST_MODE === 'true'
     ? <InternalBetaPage android={android} />
-    : <AuthenticatedBetaPage android={android} deletionRequested={deletionRequested} />;
+    : <AuthenticatedBetaPage android={android} billing={billing} deletionRequested={deletionRequested} />;
 }
 
 function InternalBetaPage({ android }: { android: boolean }) {
@@ -73,7 +75,7 @@ function InternalBetaPage({ android }: { android: boolean }) {
       </main>;
 }
 
-function AuthenticatedBetaPage({ android, deletionRequested }: { android: boolean; deletionRequested: boolean }) {
+function AuthenticatedBetaPage({ android, billing, deletionRequested }: { android: boolean; billing: boolean; deletionRequested: boolean }) {
   const workspacePath = android ? '/android' : '/app';
   const legalRoot = android ? '/android' : '';
   const locale = useProductLanguage();
@@ -126,11 +128,16 @@ function AuthenticatedBetaPage({ android, deletionRequested }: { android: boolea
     </form>
     <footer className="flex flex-wrap gap-4 text-sm">{!android && <a className="underline" href="/">{words.home}</a>}<a className="underline" href={legalRoot + '/datenschutz'}>{words.privacy}</a><a className="underline" href={legalRoot + '/agb'}>{words.terms}</a><a className="underline" href={legalRoot + '/impressum'}>{words.legal}</a></footer>
   </main>;
-  return <BetaWorkspace key={session.user.id}
-    user={session.user}
+  const user = session.user;
+  const signOut = () => { void auth.signOut(); };
+  if (billing) {
+    return <BillingWorkspace key={user.id} user={user} onSignOut={signOut} />;
+  }
+  return <BetaWorkspace key={user.id}
+    user={user}
     android={android}
     deletionRequested={deletionRequested}
-    onSignOut={() => { void auth.signOut(); }}
+    onSignOut={signOut}
   />;
 }
 
@@ -140,6 +147,45 @@ function Header() {
     <div><h1 className="text-3xl font-semibold">Motivationsboost</h1><p className="mt-2 text-slate-600">{authCopy[locale].tagline}</p></div>
     <ProductLanguagePicker />
   </header>;
+}
+
+const navigationCopy = {
+  de: { label: 'Arbeitsbereich', applications: 'Bewerbungen', billing: 'Tarife & Credits' },
+  en: { label: 'Workspace', applications: 'Applications', billing: 'Plans & credits' },
+  fr: { label: 'Espace de travail', applications: 'Candidatures', billing: 'Offres et crédits' },
+  it: { label: 'Area di lavoro', applications: 'Candidature', billing: 'Piani e crediti' },
+} as const;
+
+function WorkspaceNavigation({ billing = false }: { billing?: boolean }) {
+  const copy = navigationCopy[useProductLanguage()];
+  return <nav aria-label={copy.label} className="flex flex-wrap gap-2 border-b pb-3">
+    <Link href={applicationWorkspacePath} aria-current={billing ? undefined : 'page'}
+      className="rounded-lg px-4 py-2 font-medium hover:bg-slate-200 aria-[current=page]:bg-slate-900 aria-[current=page]:text-white">
+      {copy.applications}
+    </Link>
+    <Link href={billingWorkspacePath} aria-current={billing ? 'page' : undefined}
+      className="rounded-lg px-4 py-2 font-medium hover:bg-slate-200 aria-[current=page]:bg-slate-900 aria-[current=page]:text-white">
+      {copy.billing}
+    </Link>
+  </nav>;
+}
+
+function BillingWorkspace({ user, onSignOut }: { user: BetaUser; onSignOut: () => void }) {
+  const locale = useProductLanguage();
+  const copy = productDraftCopy[locale];
+  return <main lang={locale} className="mx-auto max-w-3xl space-y-6 px-5 py-10">
+    <Header />
+    <WorkspaceNavigation billing />
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <h2 className="text-2xl font-semibold">{navigationCopy[locale].billing}</h2>
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <p>{copy.signedIn} {user.name || user.email}</p>
+        <button className="underline" onClick={onSignOut}>{copy.signOut}</button>
+      </div>
+    </div>
+    <WeeklyTestCheckout />
+    <SubscriptionCheckout />
+  </main>;
 }
 
 function InternalNotice() {
@@ -366,7 +412,7 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
         <button type="button" disabled={deleteBusy} className="underline" onClick={() => setDeletingAccount(false)}>{deleteCopy.deleteCancel}</button>
       </div>
     </form>}
-    {!internal && !android && <><WeeklyTestCheckout /><SubscriptionCheckout /></>}
+    {!internal && !android && <WorkspaceNavigation />}
     <Applications userId={user.id} internal={internal} />
     <LocalDocuments userId={user.id} onUseText={text => {
       const next = [values.cv.trim(), text.trim()].filter(Boolean).join('\n\n');

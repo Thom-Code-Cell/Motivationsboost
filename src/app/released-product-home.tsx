@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { billingWorkspacePath } from '@/lib/workspace-routes';
 import { useProductLanguage } from '@/components/product-language';
 import { legalCopy } from '@/lib/legal-translations';
 import { PLANS, type PlanId } from '@/lib/plans';
@@ -85,7 +86,7 @@ export function ReleasedProductHome({ offers, fixedLocale }: { offers: PlanId[];
               <h3>{label}</h3><p className="price"><span>CHF</span> {(plan.amount / 100).toFixed(2)}</p>
               <p>{id === 'weekly' ? weekly.description :
                 <>{period} · {plan.limit} {plans.credits}{plan.interval && <> {plans.month}. {plans.renew}</>}</>}</p>
-              <Link className={id === 'weekly' ? 'button gold' : 'button outline'} href={'/app#' + (id === 'weekly' ? 'wochenpass' : id)}>
+              <Link className={id === 'weekly' ? 'button gold' : 'button outline'} href={billingWorkspacePath + '#' + (id === 'weekly' ? 'wochenpass' : id)}>
                 {id === 'weekly' ? copy.purchase : plans.start}
               </Link>
             </article>;
@@ -102,7 +103,7 @@ export function ReleasedProductHome({ offers, fixedLocale }: { offers: PlanId[];
         <li><Link href="/impressum">{legal.impressum}</Link></li>
         <li><Link href="/datenschutz">{legal.datenschutz}</Link></li>
         <li><Link href="/agb">{legal.agb}</Link></li>
-        <li><Link href="/app#abonnement">{plans.manage}</Link></li>
+        <li><Link href={billingWorkspacePath + '#abonnement'}>{plans.manage}</Link></li>
       </ul></div>
       <ul className="flex flex-wrap gap-x-4 gap-y-2">
         {productLocales.map(language => <li key={language}>
