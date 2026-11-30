@@ -1,5 +1,6 @@
 'use client';
 
+import { CareerDirectoryLinks } from './career-directory-links';
 import { useState, type FormEvent } from 'react';
 import type { ProductLocale } from '@/lib/product-locale';
 
@@ -37,7 +38,7 @@ export function TrainingSearch({ language }: { language: ProductLocale }) {
     finally { setBusy(false); }
   }
 
-  return <details className="space-y-3 rounded border p-4">
+  return <><details className="space-y-3 rounded border p-4">
     <summary className="cursor-pointer font-semibold">{t[0]}</summary>
     <p className="text-sm">{t[1]}</p>
     <form className="space-y-2" onSubmit={search}>
@@ -59,5 +60,5 @@ export function TrainingSearch({ language }: { language: ProductLocale }) {
       </li>)}
     </ul>}
     <p className="text-sm">{t[10]}</p>
-  </details>;
+  </details><CareerDirectoryLinks language={language} mode="training" /></>;
 }

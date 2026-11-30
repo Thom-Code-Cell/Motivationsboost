@@ -182,6 +182,32 @@ test('account session persists and exposes only its own application data', async
   await expect(page.getByRole('textbox', { name: 'Berufliche Ziele' })).toHaveValue('');
 });
 
+test('shows source directories in all four languages across desktop, tablet and mobile', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'This browser scenario explicitly sets all three viewport widths.');
+  await createAccount(page);
+  const labels = [
+    ['de', 'Weitere Stellenquellen direkt öffnen', 'Schweizer und internationale Kurskataloge', 1440],
+    ['en', 'Open more vacancy sources', 'Swiss and international course catalogues', 768],
+    ['fr', 'Ouvrir d’autres sources d’offres', 'Catalogues de formation suisses et internationaux', 390],
+    ['it', 'Apri altre fonti di offerte', 'Cataloghi di formazione svizzeri e internazionali', 360],
+  ] as const;
+  for (const [locale, jobs, training, width] of labels) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('select').filter({ has: page.locator('option[value="it"]') }).first().selectOption(locale);
+    const jobDirectory = page.getByText(jobs, { exact: true });
+    const trainingDirectory = page.getByText(training, { exact: true });
+    await expect(jobDirectory).toBeVisible();
+    await expect(trainingDirectory).toBeVisible();
+    const jobGroup = jobDirectory.locator('..');
+    if (!await jobGroup.evaluate(element => (element as HTMLDetailsElement).open)) await jobDirectory.click();
+    await expect(page.getByRole('link', { name: 'Stellenportal des Bundes' })).toHaveAttribute('href', 'https://www.stelle.admin.ch/');
+    const trainingGroup = trainingDirectory.locator('..');
+    if (!await trainingGroup.evaluate(element => (element as HTMLDetailsElement).open)) await trainingDirectory.click();
+    await expect(page.getByRole('link', { name: 'ETH Zürich' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
 test('blocks anonymous access and cross-site application writes', async ({ request }) => {
   expect((await request.get('/api/admin-stats')).status()).toBe(404);
   expect((await request.post('/api/session', { data: {} })).status()).toBe(410);
@@ -318,6 +344,9 @@ test('FREE review settings persist and export a visible notice to selected docum
 test('reviews local documents and LinkedIn data, builds a CV and saves a career plan', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'The module flow is also covered by responsive inspect at a narrow viewport.');
   await page.setViewportSize({ width: 768, height: 900 });
+  await page.route('**/api/v2/letter', route => route.fulfill({ json: {
+    available: true, cost: 3, paidBalance: 0, paidPass: false, starterBalance: 3, starterFlexible: true, balance: 3,
+  }}));
   await createAccount(page);
   const files = page.getByLabel('Datei lokal hinzufügen');
   await files.setInputFiles({ name: 'cv.txt', mimeType: 'text/plain',
@@ -348,6 +377,41 @@ test('reviews local documents and LinkedIn data, builds a CV and saves a career 
   await page.getByLabel('LinkedIn-Datenexport (ZIP)').setInputFiles({ name: 'LinkedIn.zip', mimeType: 'application/zip', buffer: await data.generateAsync({ type: 'nodebuffer' }) });
   await expect(page.getByText('Umsetzung im Testlabor', { exact: true })).toBeVisible();
   await expect(page.getByText('hidden@example.test')).toHaveCount(0);
+  const linkedin = page.locator('details').filter({ has: page.getByText('LinkedIn-Profil prüfen', { exact: true }) });
+  const profileText = linkedin.getByRole('textbox', { name: 'Profiltext oder überprüfte Auszüge' });
+  await expect(profileText).toHaveValue(/Projektleitung/);
+  await expect(profileText).not.toHaveValue(/hidden@example.test/);
+  const screenshot = await page.evaluate(() => {
+    const image = document.createElement('canvas');
+    image.width = 900;
+    image.height = 200;
+    const context = image.getContext('2d')!;
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, image.width, image.height);
+    context.fillStyle = 'black';
+    context.font = '48px Arial';
+    context.fillText('Projektleitung und Teamentwicklung', 30, 90);
+    return image.toDataURL('image/png').split(',')[1];
+  });
+  let requests = 0;
+  await page.route('**/api/v2/career', route => {
+    requests++;
+    return route.fulfill({ json: { reply: 'Synthetische Antwort' } });
+  });
+  await linkedin.getByLabel('Profil-Screenshot (JPG oder PNG)').setInputFiles({
+    name: 'profil.png', mimeType: 'image/png', buffer: Buffer.from(screenshot, 'base64'),
+  });
+  await expect(profileText).toHaveValue(/Teamentwicklung/, { timeout: 45000 });
+  await profileText.fill('Teamentwicklung und Prozessplanung');
+  await linkedin.getByRole('textbox', { name: 'Zielrolle oder Anlass' }).fill('Projektleitung Industrie');
+  await linkedin.getByRole('combobox', { name: 'Was möchtest du vorbereiten?' }).selectOption({ label: 'Recruiter-Nachricht und Kontaktanfrage' });
+  await linkedin.getByRole('button', { name: 'Auszüge für eine LinkedIn-Beratung im Chat vorbereiten' }).click();
+  const question = page.getByRole('textbox', { name: 'Deine Frage oder dein Text zur Analyse' });
+  await expect(question).toHaveValue(/Recruiter-Nachricht[\s\S]*Projektleitung Industrie[\s\S]*Teamentwicklung und Prozessplanung/);
+  await expect(question).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Senden · 1 Credit' })).toBeDisabled();
+  expect(requests).toBe(0);
+
 
   await page.getByText('Persönlicher Karriereplan', { exact: true }).click();
   await page.getByRole('textbox', { name: 'Berufliches Ziel', exact: true }).fill('Projektleitung in der Industrie');

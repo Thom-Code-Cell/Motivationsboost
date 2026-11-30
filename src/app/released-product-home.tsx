@@ -42,6 +42,7 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
   const features = [
     ['▥', copy.organise, copy.organiseText],
     ['▤', copy.extract, copy.extractText],
+    ['▤', copy.evidenceReview, copy.evidenceReviewText],
     ['✎', copy.draft, copy.draftText],
   ];
   const careerCopy = career ? careerLandingCopy[locale] : undefined;

@@ -1,5 +1,6 @@
 'use client';
 
+import { CareerDirectoryLinks } from './career-directory-links';
 import { BackgroundRadar } from './background-radar';
 import { CareerPlan, CareerTraining } from './career-training';
 import { TrainingSearch } from './training-search';
@@ -87,6 +88,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
     attachmentLabel, consentLabel, requirements, proofread, unavailable, sourceLabel, working, locked] = labels[language];
   const cv = values.cv;
   const copy = careerWorkspaceCopy[language];
+  const chatInput = useRef<HTMLTextAreaElement>(null);
   const memoryKey = careerMemoryKey(userId);
   const dossierInput = letterDraftInput.safeParse(values);
   const docLabels = [cvLabel, letterLabel, emailLabel, reviewLabel];
@@ -390,7 +392,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
           <input type="checkbox" checked={detailed} onChange={event => { setDetailedChat(event.target.checked); setChatConsent(false); }} />
           {copy.detailed}
         </label>}
-        <label className="block">{copy.question}<textarea className={inputClass} rows={3} maxLength={2400} value={draft} onChange={event => { setDraft(event.target.value); setChatConsent(false); }} /></label>
+        <label className="block">{copy.question}<textarea ref={chatInput} className={inputClass} rows={3} maxLength={2400} value={draft} onChange={event => { setDraft(event.target.value); setChatConsent(false); }} /></label>
         <CareerVoice locale={language} text={messages.findLast(item => item.role === 'assistant')?.text ?? ''}
           onDictate={text => { setDraft(current => [current, text].filter(Boolean).join(' ').slice(0, 2400)); setChatConsent(false); }} />
         {[
@@ -424,7 +426,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
       onDraft={(nextTopic, text) => { setDraft(text); setTopic(nextTopic); setChatConsent(false); }} />}
     {process.env.NEXT_PUBLIC_MOTIVATIONS_BACKGROUND_RADAR_ENABLED === 'true' && <BackgroundRadar language={language} />}
     <TrainingSearch language={language} />
-    <LinkedInReview language={language} onDraft={text => { setDraft(text); setTopic('linkedin'); setChatConsent(false); }} />
+    <LinkedInReview language={language} onDraft={text => { setDraft(text); setTopic('linkedin'); setChatConsent(false); chatInput.current?.focus(); }} />
     <details className="space-y-3 border-y py-3">
       <summary className="cursor-pointer font-semibold">{copy.profile}</summary>
       <p className="text-sm">{copy.local}</p>
@@ -475,6 +477,7 @@ export function CareerWorkspace({ userId, language, documentLanguage, reviewNoti
       </div>
       {searchCity && <p className="text-sm">{copy.radiusExplanation}</p>}
       <button type="button" className={buttonClass} disabled={busy || (!keywords.trim() && !preferences.trim() && !cv.trim() && !region.trim() && !searchCity)} onClick={() => void search()}>{searchLabel}</button>
+      <CareerDirectoryLinks language={language} mode="careers" />
       {jobs && renderJobResults(jobs)}
       {jobs && !jobs.results.length && jobs.sources.some(source => source.available) && <p>{noJobs}</p>}
       {canUseAdvanced && (paidPass || (useStarter && starterBalance > 0)) && <CareerMatchPanel language={language}

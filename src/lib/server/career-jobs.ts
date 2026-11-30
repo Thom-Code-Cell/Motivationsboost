@@ -12,6 +12,8 @@ const swissSources = {
   Swissquote: 'Swissquote', SikaAG: 'Sika', InterIKEAGroup: 'IKEA', SGS: 'SGS',
   Eurofins: 'Eurofins', AFRY: 'AFRY', AccorHotel: 'Accor', METGroup: 'MET Group',
   BoschGroup: 'Bosch', WuestPartner: 'Wüest Partner', Syntegon: 'Syntegon', CERN: 'CERN',
+  JYSK: 'JYSK', SIXT: 'SIXT', KanadeviaInova: 'Kanadevia Inova',
+  SMGSwissMarketplaceGroup: 'SMG Swiss Marketplace Group',
 } as const;
 type GreenhouseBoard = keyof typeof sources;
 type SwissBoard = keyof typeof swissSources;

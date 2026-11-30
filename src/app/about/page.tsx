@@ -31,7 +31,7 @@ export default function ProductAboutPage() {
     </header>
     <section className="space-y-2">
       <h2 className="text-xl font-semibold">Was die Anwendung unterstützt</h2>
-      <p>Du kannst Bewerbungen mit Stellenlink und Status festhalten. Aus deinen Angaben erstellt die Anwendung einen bearbeitbaren Briefentwurf und bietet einen Text-Download an.</p>
+      <p>Du kannst Bewerbungen mit Stellenlink und Status festhalten. Aus deinen Angaben erstellt die Anwendung einen bearbeitbaren Briefentwurf und bietet Text-, PDF- und Word-Downloads an. Die lokale Dokumentauswertung zeigt Textbelege und erkannte Abweichungen bei Beschäftigungszeiten.</p>
       <p>FREE kostet CHF 0.00. Die geführte Vorlage und die Texterkennung für unterstützte Fotos und PDFs laufen lokal. {freeStartCopy.de.text}</p>
     </section>
     <section className="space-y-2">
