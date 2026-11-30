@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod/v3';
 import { careerActionCredits, createDossier, detailedCareerChatCredits, starterCareerActionCredits } from '@/lib/career-assistant';
-import { isCareerEconomicsApproved } from '@/lib/career-economics';
+import { flexibleStarterApproved, isCareerEconomicsApproved } from '@/lib/career-economics';
 import { careerMatchInput, gradeCareerMatch, matchInstructions, matchOutputFormat } from '@/lib/career-match';
 import { careerChatTopics, careerMessageSchema, careerProfileSchema } from '@/lib/career-memory';
 import { letterDraftInput, prepareExternalDraftInput, redactDraftText } from '@/lib/letter-draft';
@@ -82,6 +82,7 @@ export async function POST(request: NextRequest) {
   if (chat && values.history.at(-1)?.role !== 'user') return failure('invalid_input', 400);
   const starter = (values.action === 'chat' || values.action === 'match') && values.starter === true;
   const detailed = chat && values.detailed === true;
+  if (starter && !flexibleStarterApproved()) return failure('economics_unavailable', 503);
   if (detailed && starter) return failure('invalid_input', 409);
   const credits = detailed ? detailedCareerChatCredits : starter ? starterCareerActionCredits[values.action] : careerActionCredits[values.action];
   if (values.creditCost !== credits) return failure('invalid_input', 409);

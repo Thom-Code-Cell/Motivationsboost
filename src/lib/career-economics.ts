@@ -68,3 +68,9 @@ export function isCareerEconomicsApproved(raw: string | undefined, now = Date.no
     return false;
   }
 }
+
+/** Keep the one-time letter available while the additional starter actions await release. */
+export function flexibleStarterApproved() {
+  return process.env.VERCEL_ENV !== 'production' ||
+    isCareerEconomicsApproved(process.env.MOTIVATIONS_CAREER_ECONOMICS_APPROVAL);
+}

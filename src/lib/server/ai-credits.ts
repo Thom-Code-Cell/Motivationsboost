@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { freeStartCredits, PLANS, type PlanId } from '@/lib/plans';
 import { publicProductApproved } from '@/lib/public-product';
 import { databasePool } from './postgres';
+import { flexibleStarterApproved } from '@/lib/career-economics';
 
 export class InsufficientCredits extends Error {}
 export class PaidPassRequired extends Error {}
@@ -105,7 +106,7 @@ async function starterCreditsRemaining(db: Pick<PoolClient, 'query'>, userId: st
   const { rows: [usage] } = await db.query<{ credits: number }>(
     'SELECT coalesce(sum(credits), 0)::int AS credits FROM ai_free_start_credit_debits WHERE user_id = $1', [userId],
   );
-  return { balance: Math.max(0, freeStartCredits - usage.credits), flexible: true };
+  return { balance: Math.max(0, freeStartCredits - usage.credits), flexible: flexibleStarterApproved() };
 }
 
 export async function creditStatus(userId: string, sandbox: boolean) {
