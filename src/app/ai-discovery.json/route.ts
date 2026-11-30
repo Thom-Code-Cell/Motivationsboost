@@ -11,7 +11,7 @@ export function GET() {
     sources: { productFacts: productAbout, privacy: productOrigin + '/datenschutz', terms: productOrigin + '/agb', reference: 'https://th-analytica.com/referenzen#motivationsboost' },
     landingPages: productLanguageAlternates,
     offer: { name: 'FREE', price: 0, currency: 'CHF', aiCredits: 0, externalAI: false, paidCheckoutAvailable: false },
-    features: ['Local application tracking and document storage', 'On-device OCR for supported photos and PDFs', 'Optional import of publicly accessible HTTPS job listings', 'Editable guided cover-letter draft and export', 'Local backup and restore'],
+    features: ['Local application tracking and document storage', 'On-device OCR for supported photos and PDFs', 'Local document evidence review with detection of some conflicting employment dates', 'Optional import of publicly accessible HTTPS job listings', 'Editable guided cover-letter draft and export', 'Local backup and restore'],
     support: productSupportEmail,
     governance: productOrigin + '/.well-known/ai-governance.json',
   });

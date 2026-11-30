@@ -5,7 +5,7 @@ export function GET() {
   return new Response([
     '# Motivationsboost',
     '',
-    '> Kostenloser Bewerbungsarbeitsbereich von TH Analytica für Stellensuchende. Lokale Ablage, OCR für unterstützte Dateien und ein bearbeitbarer Briefentwurf aus eigenen Angaben.',
+    '> Kostenloser Bewerbungsarbeitsbereich von TH Analytica für Stellensuchende. Lokale Ablage, Texterkennung für unterstützte Dateien, Prüfung von Textauszügen und Beschäftigungszeiten sowie ein bearbeitbarer Briefentwurf aus eigenen Angaben.',
     '',
     'FREE kostet CHF 0.00 und verwendet keine externe KI. Stand ' + productReleasedOn + '.',
     '',

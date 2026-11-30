@@ -38,6 +38,7 @@ export function ReleasedProductHome({ offers, fixedLocale }: { offers: PlanId[];
   const features = [
     ['▥', copy.organise, copy.organiseText],
     ['▤', copy.extract, copy.extractText],
+    ['▤', copy.evidenceReview, copy.evidenceReviewText],
     ['✎', copy.draft, copy.draftText],
   ];
   return <div id="start" lang={locale} className="motivationsboost-landing">

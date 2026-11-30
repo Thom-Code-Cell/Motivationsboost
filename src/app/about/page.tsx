@@ -30,7 +30,7 @@ export default function ProductAboutPage() {
     </header>
     <section className="space-y-2">
       <h2 className="text-xl font-semibold">Was die Anwendung unterstützt</h2>
-      <p>Du kannst Bewerbungen mit Stellenlink und Status festhalten. Aus deinen Angaben erstellt die Anwendung einen bearbeitbaren Briefentwurf und bietet einen Text-Download an.</p>
+      <p>Du kannst Bewerbungen mit Stellenlink und Status festhalten. Aus deinen Angaben erstellt die Anwendung einen bearbeitbaren Briefentwurf und bietet Text-, PDF- und Word-Downloads an. Die lokale Dokumentauswertung zeigt Textbelege und erkannte Abweichungen bei Beschäftigungszeiten.</p>
       <p>FREE kostet CHF 0.00 und arbeitet mit einer geführten Vorlage ohne externe KI. Du kannst Text aus unterstützten Fotos und PDFs lokal erkennen, einen zugänglichen Stellenlink importieren und den Entwurf vor der Weitergabe prüfen.</p>
     </section>
     <section className="space-y-2">
@@ -42,7 +42,7 @@ export default function ProductAboutPage() {
     <section className="space-y-2">
       <h2 className="text-xl font-semibold">Betreiber und Quellen</h2>
       <p>Verantwortlich ist <a className="underline" href={TH_ANALYTICA_URL}>TH Analytica</a>. Fragen zum Produkt beantwortet <ContactEmail />.</p>
-      <p className="text-sm">Redaktioneller Stand 26. November 2026.</p>
+      <p className="text-sm">Redaktioneller Stand 30. November 2026.</p>
       <div className="flex flex-wrap gap-4">
         <Link className="underline" href="/impressum">Impressum</Link>
         <Link className="underline" href="/agb">Nutzungsbedingungen</Link>

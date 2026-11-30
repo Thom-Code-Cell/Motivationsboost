@@ -1,6 +1,7 @@
 import type { ProductLocale } from './product-locale';
 
 const de = {
+  evidenceReview: 'Unterlagen auswerten', evidenceReviewText: 'Lies Dokumente auf deinem Gerät und prüfe Auszüge und abweichende Zeitangaben am Original.',
   title: "Schreib ein Motivationsschreiben, das zur Stelle passt und nach dir klingt.",
   slogan: "Deine Erfahrung. Deine Worte. Dein nächster Schritt.",
   lead: "Füge das Stelleninserat ein und erzähle, was du aus deiner bisherigen Arbeit mitbringst. Motivationsboost erstellt daraus einen Entwurf, den du selbst bearbeiten und herunterladen kannst. Deine Bewerbungsunterlagen bleiben auf deinem Gerät.",
@@ -28,6 +29,7 @@ const de = {
 export const releasedLandingCopy: Record<ProductLocale, typeof de> = {
   de,
   en: {
+    evidenceReview: 'Review your documents', evidenceReviewText: 'Read documents on your device and verify excerpts and conflicting dates against the originals.',
     title: "Write a cover letter that fits the job and sounds like you.",
     slogan: "Your experience. Your words. Your next step.",
     lead: "Add the job posting and describe what you bring from your past work. Motivationsboost creates a draft you can edit and download. Your application documents stay on your device.",
@@ -52,6 +54,7 @@ export const releasedLandingCopy: Record<ProductLocale, typeof de> = {
     privacyAlt: "A woman holds a sheet of paper in front of her laptop.",
   },
   fr: {
+    evidenceReview: 'Examiner ses documents', evidenceReviewText: 'Lisez les documents sur votre appareil et vérifiez les extraits et les dates divergentes dans les originaux.',
     title: "Rédigez une lettre de motivation adaptée au poste, qui vous ressemble.",
     slogan: "Votre expérience. Vos mots. Votre prochaine étape.",
     lead: "Ajoutez l’offre d’emploi et expliquez ce que vos expériences professionnelles vous ont appris. Motivationsboost crée un brouillon que vous pouvez modifier et télécharger. Vos documents de candidature restent sur votre appareil.",
@@ -76,6 +79,7 @@ export const releasedLandingCopy: Record<ProductLocale, typeof de> = {
     privacyAlt: "Une femme tient une feuille de papier devant son ordinateur portable.",
   },
   it: {
+    evidenceReview: 'Esamina i tuoi documenti', evidenceReviewText: 'Leggi i documenti sul dispositivo e verifica estratti e date discordanti negli originali.',
     title: "Scrivi una lettera di motivazione adatta alla posizione, con parole che ti rispecchiano.",
     slogan: "La tua esperienza. Le tue parole. Il tuo prossimo passo.",
     lead: "Inserisci l’annuncio di lavoro e racconta cosa porti dalle tue esperienze professionali. Motivationsboost crea una bozza che puoi modificare e scaricare. I documenti della tua candidatura restano sul tuo dispositivo.",
