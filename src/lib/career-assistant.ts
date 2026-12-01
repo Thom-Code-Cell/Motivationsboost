@@ -30,7 +30,7 @@ export function createDossier(cv: string, letter: string, locale: ProductLocale)
 }
 
 export type CareerMessage = { role: 'user' | 'assistant'; text: string };
-export type CareerJob = { id?: number | string; board?: string; title: string; location: string; employer: string; url: string; description: string; updatedAt?: string; latitude?: number; longitude?: number };
+export type CareerJob = { id?: number | string; board?: string; title: string; location: string; employer: string; url: string; description: string; updatedAt?: string; validThrough?: string; latitude?: number; longitude?: number };
 
 const stopWords = new Set('und oder mit der die das des den dem ein eine einer eines fuer fur von auf sowie auch beim nach the and for with from that your this une les des pour avec dans sul dei per con che sono'.split(' '));
 
