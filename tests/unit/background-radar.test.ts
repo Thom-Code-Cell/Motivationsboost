@@ -28,7 +28,7 @@ describe.skipIf(!connection)('background radar with isolated PostgreSQL', () => 
     mocks.pool = new Pool({ connectionString: connection, options: '-c search_path=' + schema });
     await mocks.pool.query('CREATE TABLE "user" (id text PRIMARY KEY)');
     await mocks.pool.query(readFileSync('migrations/020_career_radar.sql', 'utf8'));
-    await mocks.pool.query("INSERT INTO \"user\" (id) VALUES ('radar-1'), ('radar-2')");
+    await mocks.pool.query("INSERT INTO \"user\" (id) VALUES ('radar-1'), ('radar-2'), ('radar-3')");
   });
 
   afterAll(async () => {
@@ -56,5 +56,46 @@ describe.skipIf(!connection)('background radar with isolated PostgreSQL', () => 
     await mocks.pool!.query("DELETE FROM \"user\" WHERE id = 'radar-2'");
     expect(await readRadar('radar-1')).toBeNull();
     expect(await readRadar('radar-2')).toBeNull();
+  });
+
+  it('removes withdrawn employer jobs and hides expired or deauthorized hits', async () => {
+    const settings = { keywords: 'Betriebsleitung', region: 'Bern', frequency: 'daily', emailOptIn: false, locale: 'de', consent: true } as const;
+    const board = 'tha:fixture';
+    const job = { board, title: 'Betriebsleitung', location: 'Bern, CH', employer: 'Fixture AG',
+      url: 'https://employer.example/vacancy', description: 'Fixture', validThrough: '2099-01-01T00:00:00Z' };
+    const registry = JSON.stringify([{ id: 'fixture', employer: job.employer, url: 'https://employer.example/feed', approved: true }]);
+    vi.stubEnv('MOTIVATIONS_THA_JOB_FEEDS', registry);
+    try {
+      await saveRadar('radar-3', settings);
+      mocks.feeds.mockResolvedValue({ sources: [{ available: true }], jobs: [job] });
+      await runBackgroundRadar();
+      expect((await readRadar('radar-3'))?.latest).toEqual([expect.objectContaining({ board, url: job.url })]);
+
+      const makeDue = () => mocks.pool!.query("UPDATE career_radar_subscriptions SET next_check = now() WHERE user_id = 'radar-3'");
+      await makeDue();
+      mocks.feeds.mockResolvedValue({ sources: [{ available: true }, { board, available: false }], jobs: [] });
+      expect(await runBackgroundRadar()).toEqual({ checked: 1, alerts: 0 });
+      expect((await readRadar('radar-3'))?.latest).toEqual([]);
+      await makeDue();
+      mocks.feeds.mockResolvedValue({ sources: [{ board, available: true }], jobs: [job] });
+      expect(await runBackgroundRadar()).toEqual({ checked: 1, alerts: 0 });
+      expect((await readRadar('radar-3'))?.latest).toEqual([expect.objectContaining({ board, url: job.url })]);
+
+      vi.stubEnv('MOTIVATIONS_THA_JOB_FEEDS', '');
+      expect((await readRadar('radar-3'))?.latest).toEqual([]);
+      vi.stubEnv('MOTIVATIONS_THA_JOB_FEEDS', registry);
+      await mocks.pool!.query("UPDATE career_radar_subscriptions SET next_check = now(), latest = $1 WHERE user_id = 'radar-3'",
+        [JSON.stringify([{ ...job, validThrough: '2000-01-01T00:00:00Z' }])]);
+      expect((await readRadar('radar-3'))?.latest).toEqual([]);
+
+      mocks.feeds.mockResolvedValue({ sources: [{ available: true }], jobs: [] });
+      await runBackgroundRadar();
+      const { rows } = await mocks.pool!.query("SELECT latest FROM career_radar_subscriptions WHERE user_id = 'radar-3'");
+      expect(rows[0].latest).toEqual([]);
+      expect(mocks.send).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      await deleteRadar('radar-3');
+    }
   });
 });

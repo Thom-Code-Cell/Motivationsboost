@@ -4,6 +4,7 @@ import { rankCareerJobs } from '@/lib/career-assistant';
 import type { RadarHit, RadarSettings } from '@/lib/background-radar';
 import { productOrigin, publicProductApproved } from '@/lib/public-product';
 import { fetchCareerJobFeeds } from './career-jobs';
+import { thaSources } from './tha-job-feed';
 import { sendTransactionalEmail } from './email';
 import { productionGmailConfiguration } from './gmail-api-mail';
 import { databasePool } from './postgres';
@@ -27,8 +28,13 @@ type RadarRow = {
 export async function readRadar(userId: string) {
   const { rows: [row] } = await databasePool().query<RadarRow>(`
     SELECT keywords, region, frequency, email_opt_in, checked_at, latest FROM career_radar_subscriptions WHERE user_id = $1`, [userId]);
-  return row ? { keywords: row.keywords, region: row.region, frequency: row.frequency, emailOptIn: row.email_opt_in,
-    checkedAt: row.checked_at, latest: row.latest } : null;
+  if (!row) return null;
+  const approved = new Set<string>(thaSources().map(source => source.board));
+  const now = Date.now();
+  const latest = row.latest.filter(hit => !hit.board?.startsWith('tha:') ||
+    (approved.has(hit.board) && hit.sourceAvailable !== false && !!hit.validThrough && Date.parse(hit.validThrough) > now));
+  return { keywords: row.keywords, region: row.region, frequency: row.frequency, emailOptIn: row.email_opt_in,
+    checkedAt: row.checked_at, latest };
 }
 
 export async function saveRadar(userId: string, values: RadarSettings) {
@@ -86,6 +92,9 @@ export async function runBackgroundRadar() {
     )
     UPDATE career_radar_subscriptions r SET next_check = now() + interval '55 minutes'
     FROM due WHERE r.user_id = due.user_id RETURNING r.*`);
+  const unavailableThaBoards = new Set<string>(index.sources.flatMap(source =>
+    'board' in source && !source.available ? [source.board] : []));
+  const currentThaJobs = new Map(index.jobs.filter(job => job.board?.startsWith('tha:')).map(job => [job.url, job]));
   let checked = 0;
   let alerts = 0;
   const pendingEmails: RadarRow[] = [];
@@ -94,10 +103,21 @@ export async function runBackgroundRadar() {
     const seen = new Set(row.seen);
     const hits = results.filter(({ job }) => !seen.has(job.url)).map(({ job }) => ({
       title: job.title, employer: job.employer, location: job.location, url: job.url,
+      ...(job.board?.startsWith('tha:') ? { board: job.board, validThrough: job.validThrough } : {}),
     }));
     // Keep recent URLs when a source is briefly unavailable.
     const nowSeen = [...new Set([...results.map(item => item.job.url), ...row.seen])].slice(0, 150);
-    const latest = [...hits, ...row.latest.filter(item => !hits.some(hit => hit.url === item.url))].slice(0, 12);
+    const previousHits = row.latest.flatMap(item => {
+      if (hits.some(hit => hit.url === item.url)) return [];
+      if (!item.board?.startsWith('tha:')) return [item];
+      const current = currentThaJobs.get(item.url);
+      if (current?.board === item.board) {
+        return [{ ...item, title: current.title, location: current.location, employer: current.employer,
+          validThrough: current.validThrough, sourceAvailable: true }];
+      }
+      return unavailableThaBoards.has(item.board) ? [{ ...item, sourceAvailable: false }] : [];
+    });
+    const latest = [...hits, ...previousHits].slice(0, 12);
     const { rowCount } = await pool.query(`
       UPDATE career_radar_subscriptions SET checked_at = now(), seen = $3, latest = $4,
         next_check = now() + CASE frequency WHEN 'daily' THEN interval '24 hours' ELSE interval '7 days' END

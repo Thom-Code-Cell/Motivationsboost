@@ -88,7 +88,7 @@ export function parseThaFeed(raw: string, source: ThaSource, now = Date.now()): 
       if (!location) continue;
       seen.add(url.href);
       results.push({ id: createHash('sha256').update(url.href).digest('hex'), board: source.board,
-        employer: source.employer, title, description, location, url: url.href, updatedAt: new Date(posted).toISOString() });
+        employer: source.employer, title, description, location, url: url.href, updatedAt: new Date(posted).toISOString(), validThrough: new Date(until).toISOString() });
       continue;
     }
     for (const key of ['@graph', 'itemListElement']) {
