@@ -1,14 +1,26 @@
 import { z } from 'zod/v3';
-import { applicationInput, applicationUpdate } from './application-input';
+import { applicationInput } from './application-input';
 import { readLocalRecord, updateLocalRecord } from './local-workspace';
+
+export const additionalApplicationStatuses = [
+  'Interessant', 'Eingangsbestätigung', 'Rückmeldung ausstehend', 'Zweites Gespräch', 'Zurückgezogen', 'Abgeschlossen',
+] as const;
+export const browserApplicationStatuses = z.enum([
+  'Entwurf', 'Gesendet', 'Antwort erhalten', 'Interview', 'Absage', 'Zusage', ...additionalApplicationStatuses,
+]);
 
 const application = applicationInput.extend({
   id: z.string().uuid(),
   jobUrl: applicationInput.shape.jobUrl.or(z.literal('')),
   notes: z.string().max(10000).nullish().transform(value => value ?? ''),
-  status: applicationUpdate.shape.status,
+  status: browserApplicationStatuses,
   applicationDate: z.string().datetime({ offset: true }).optional(),
   dueDate: z.string().date().optional(),
+  contact: z.string().max(500).optional(),
+  timeline: z.array(z.object({
+    status: browserApplicationStatuses,
+    at: z.string().datetime({ offset: true }),
+  }).strict()).max(100).optional(),
 });
 const records = z.array(application);
 const backup = z.object({
@@ -18,6 +30,11 @@ const backup = z.object({
 }).strict();
 
 export type BrowserApplication = z.infer<typeof application>;
+
+export function updateBrowserApplicationStatus(record: BrowserApplication, status: BrowserApplication['status'], at: string) {
+  if (status === record.status) return record;
+  return { ...record, status, timeline: [...(record.timeline ?? []), { status, at }].slice(-100) };
+}
 
 function readLegacyApplications(key: string) {
   const stored = localStorage.getItem(key);

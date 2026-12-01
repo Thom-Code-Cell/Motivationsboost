@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod/v3';
 import { isRequestOriginAllowed } from '@/lib/security';
 import { requireAppSession } from '@/lib/server/app-session';
-import { databasePool } from '@/lib/server/postgres';
+import { takeRequestSlot } from '@/lib/server/request-rate';
 import { getJobPosting } from '@/lib/server/job-posting';
 
 const input = z.object({ url: z.string().trim().max(2048).url() }).strict();
@@ -23,18 +23,9 @@ export async function POST(request: NextRequest) {
   if (!value.success || !value.data.url.toLowerCase().startsWith('https://'))
     return reply({ error: 'Gib die vollständige HTTPS-Adresse der Stellenanzeige ein.' }, 400);
 
-  const now = Date.now();
   try {
-    const counter = await databasePool().query(
-      `INSERT INTO "rateLimit" (id, key, count, "lastRequest") VALUES ($1, $1, 1, $2)
-       ON CONFLICT (key) DO UPDATE SET
-         count = CASE WHEN "rateLimit"."lastRequest" <= $2::bigint - 60000 THEN 1 ELSE "rateLimit".count + 1 END,
-         "lastRequest" = CASE WHEN "rateLimit"."lastRequest" <= $2::bigint - 60000 THEN $2 ELSE "rateLimit"."lastRequest" END
-       WHERE "rateLimit"."lastRequest" <= $2::bigint - 60000 OR "rateLimit".count < 5
-       RETURNING count`,
-      [`motivationsboost:job-import:${userId}`, now],
-    );
-    if (counter.rowCount !== 1) return reply({ error: 'Bitte warte kurz, bevor du einen weiteren Stellenlink importierst.' }, 429);
+    if (!await takeRequestSlot('motivationsboost:job-import:' + userId, 5))
+      return reply({ error: 'Bitte warte kurz, bevor du einen weiteren Stellenlink importierst.' }, 429);
   } catch {
     return reply({ error: 'Der Import ist derzeit nicht verfügbar. Du kannst den Anzeigentext direkt einfügen.' }, 503);
   }

@@ -11,9 +11,10 @@ export function isPublicAddress(address: string): boolean {
     return parsed.range() === 'unicast';
   } catch { return false; }
 }
-async function download(value: string, redirects = 0): Promise<string> {
+export async function download(value: string, redirects = 0, requiredOrigin?: string): Promise<string> {
   const url = new URL(safeWebUrl(value));
   if (url.protocol !== 'https:' || (url.port && url.port !== '443')) throw new Error('Diese Webadresse wird nicht unterstützt.');
+  if (requiredOrigin && url.origin !== requiredOrigin) throw new Error('Unapproved feed origin');
   const hostname = url.hostname.replace(/^\[|\]$/g, '');
   const addresses = isIP(hostname) ? [{ address: hostname, family: isIP(hostname) }] : await lookup(hostname, { all: true });
   if (!addresses.length || addresses.some(item => !isPublicAddress(item.address))) throw new Error('Interne Webadressen sind nicht erlaubt.');
@@ -25,7 +26,7 @@ async function download(value: string, redirects = 0): Promise<string> {
       agent: false,
       lookup: (_hostname, _options, callback) => callback(null, pinned.address, pinned.family),
       signal: AbortSignal.timeout(10000),
-      headers: { 'User-Agent': 'Motivationsboost/1.0', Accept: 'text/html,text/plain' },
+      headers: { 'User-Agent': 'Motivationsboost/1.0', Accept: requiredOrigin ? 'application/ld+json,application/json' : 'text/html,text/plain' },
       timeout: 10000,
     }, res => {
       const chunks: Buffer[] = []; let size = 0;
@@ -36,7 +37,7 @@ async function download(value: string, redirects = 0): Promise<string> {
     request.on('timeout', () => request.destroy(new Error('Stellenanzeige konnte nicht rechtzeitig geladen werden.')));
     request.on('error', reject);
   });
-  if ([301, 302, 303, 307, 308].includes(response.status) && response.location && redirects < 3) return download(new URL(response.location, url).href, redirects + 1);
+  if ([301, 302, 303, 307, 308].includes(response.status) && response.location && redirects < 3) return download(new URL(response.location, url).href, redirects + 1, requiredOrigin);
   if (response.status < 200 || response.status >= 300) throw new Error('Stellenanzeige nicht zugänglich. Bitte den Anzeigentext direkt einfügen.');
   return response.body;
 }

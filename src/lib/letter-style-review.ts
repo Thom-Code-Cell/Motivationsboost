@@ -11,7 +11,7 @@ export const letterReviewCopy = {
     stock: 'Ersetze «{text}» durch einen konkreten Bezug aus dem Inserat oder deiner Erfahrung.',
     repeated: 'Die Wendung «{text}» kommt mehrfach vor. Prüfe, welche Stelle du kürzen kannst.',
     opening: 'Mehrere Sätze beginnen mit «{text}». Beginne einen davon mit der Situation oder dem Ergebnis.',
-    starter: '{n} einmalige Startcredits für eine KI-Belegauswahl.',
+    starter: '{n} verbleibende einmalige KI-Startcredits.',
     budget: 'Die KI-Belegauswahl ist wegen des Monatsbudgets vorübergehend pausiert. Dein Guthaben bleibt erhalten.',
   },
   en: {
@@ -23,7 +23,7 @@ export const letterReviewCopy = {
     stock: 'Replace “{text}” with a detail from the posting or your experience.',
     repeated: '“{text}” appears more than once. See where you can shorten the text.',
     opening: 'Several sentences begin with “{text}”. Try starting one with the situation or the outcome.',
-    starter: '{n} one-time starter credits for one AI evidence selection.',
+    starter: '{n} one-time AI starter credits remaining.',
     budget: 'The monthly budget has temporarily paused AI evidence selection. Your credits remain available.',
   },
   fr: {
@@ -35,7 +35,7 @@ export const letterReviewCopy = {
     stock: 'Remplacez « {text} » par un détail tiré de l’annonce ou de votre expérience.',
     repeated: '« {text} » revient plusieurs fois. Voyez quel passage vous pouvez raccourcir.',
     opening: 'Plusieurs phrases commencent par « {text} ». Essayez de commencer par la situation ou le résultat.',
-    starter: '{n} crédits de départ utilisables une fois pour la sélection par IA.',
+    starter: '{n} crédits de départ IA uniques restants.',
     budget: 'Le budget mensuel suspend temporairement la sélection par IA. Vos crédits restent disponibles.',
   },
   it: {
@@ -47,7 +47,7 @@ export const letterReviewCopy = {
     stock: 'Sostituisci «{text}» con un dettaglio dell’annuncio o della tua esperienza.',
     repeated: '«{text}» ricorre più volte. Controlla dove puoi accorciare il testo.',
     opening: 'Più frasi iniziano con «{text}». Prova a iniziare dalla situazione o dal risultato.',
-    starter: '{n} crediti iniziali una tantum per una selezione di evidenze con l’IA.',
+    starter: '{n} crediti IA iniziali rimanenti.',
     budget: 'Il budget mensile sospende temporaneamente la selezione con l’IA. I tuoi crediti restano disponibili.',
   },
 } as const;

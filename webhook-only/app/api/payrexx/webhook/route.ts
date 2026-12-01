@@ -9,8 +9,8 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const globalWithPool = globalThis as typeof globalThis & { payrexxWebhookPool?: Pool };
 
 function databasePool() {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new Error('DATABASE_URL is missing');
+  const connectionString = process.env.PAYREXX_PREVIEW_DATABASE_URL;
+  if (!connectionString) throw new Error('PAYREXX_PREVIEW_DATABASE_URL is missing');
   globalWithPool.payrexxWebhookPool ??= new Pool({
     connectionString,
     max: 2,

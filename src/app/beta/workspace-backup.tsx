@@ -4,6 +4,7 @@ import { useState, type ChangeEvent } from 'react';
 import { useProductLanguage } from '@/components/product-language';
 import { createApplicationBackup, readApplicationBackup, readBrowserApplications } from '@/lib/browser-applications';
 import { readLocalRecord, writeLocalRecords } from '@/lib/local-workspace';
+import { careerMemoryKey, emptyCareerMemory, readCareerMemory } from '@/lib/career-memory';
 import { createWorkspaceBackup, emptyWorkspaceDraft, encryptWorkspaceBackup, parseWorkspaceDraft, readLocalDocuments, readWorkspaceBackup } from '@/lib/local-vault';
 
 const copy = {
@@ -50,6 +51,7 @@ export function WorkspaceBackup({ userId }: { userId: string }) {
   const applicationKey = `motivationsboost.applications.v1.${userId}`;
   const draftKey = `letter:${userId}`;
   const documentsKey = `documents:${userId}`;
+  const careerKey = careerMemoryKey(userId);
   const [passphrase, setPassphrase] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -62,11 +64,11 @@ export function WorkspaceBackup({ userId }: { userId: string }) {
     }
     setBusy(true);
     try {
-      const [applications, draft, documents] = await Promise.all([
-        readBrowserApplications(applicationKey), readLocalRecord(draftKey), readLocalRecord(documentsKey),
+      const [applications, draft, documents, career] = await Promise.all([
+        readBrowserApplications(applicationKey), readLocalRecord(draftKey), readLocalRecord(documentsKey), readLocalRecord(careerKey),
       ]);
       const contents = await createWorkspaceBackup(
-        createApplicationBackup(applications), parseWorkspaceDraft(draft), readLocalDocuments(documents),
+        createApplicationBackup(applications), parseWorkspaceDraft(draft), readLocalDocuments(documents), readCareerMemory(career),
       );
       const data = passphrase
         ? await encryptWorkspaceBackup(contents, passphrase)
@@ -100,6 +102,7 @@ export function WorkspaceBackup({ userId }: { userId: string }) {
         { key: applicationKey, value: applications },
         { key: draftKey, value: backup.draft },
         { key: documentsKey, value: backup.documents },
+        ...(backup.career ? [{ key: careerKey, value: { ...backup.career, revision: crypto.randomUUID() } }] : []),
       ]);
       window.location.reload();
     } catch {
@@ -117,6 +120,7 @@ export function WorkspaceBackup({ userId }: { userId: string }) {
         { key: applicationKey, value: [] },
         { key: draftKey, value: emptyWorkspaceDraft },
         { key: documentsKey, value: [] },
+        { key: careerKey, value: { ...emptyCareerMemory, revision: crypto.randomUUID() } },
       ]);
       window.location.reload();
     } catch {

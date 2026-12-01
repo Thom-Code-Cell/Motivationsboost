@@ -1,5 +1,8 @@
 import { z } from 'zod/v3';
 import { storedEvidenceItem } from './letter-evidence';
+import { careerMemorySchema, type CareerMemory } from './career-memory';
+import { productLocales } from './product-locale';
+import { applicationReviewSchema } from './application-privacy-notice';
 
 export const documentCategories = ['Lebenslauf', 'Arbeitszeugnis', 'Diplom oder Zertifikat', 'Bewerbungsfoto', 'Sonstige Bewerbungsunterlage'] as const;
 export const maximumLocalFileBytes = 20 * 1024 * 1024;
@@ -42,8 +45,12 @@ const backupSchema = z.object({
     }).strict(),
     letter: z.string().max(30000),
     evidence: z.array(storedEvidenceItem).max(12).optional(),
+    outputLanguage: z.enum(productLocales).optional(),
+    reviewNotice: applicationReviewSchema.optional(),
+    applicationEmail: z.string().max(12000).optional(),
   }).strict(),
   documents: z.array(documentInfo.extend({ content: z.string().min(1).max(Math.ceil(maximumLocalFileBytes / 3) * 4) })),
+  career: careerMemorySchema.optional(),
 }).strict();
 export type LocalWorkspaceDraft = z.infer<typeof backupSchema>['draft'];
 export const emptyWorkspaceDraft: LocalWorkspaceDraft = {
@@ -55,13 +62,13 @@ export function parseWorkspaceDraft(value: unknown) {
   return value === undefined ? emptyWorkspaceDraft : backupSchema.shape.draft.parse(value);
 }
 
-export async function createWorkspaceBackup(applications: string, draft: LocalWorkspaceDraft, documents: LocalDocument[]) {
+export async function createWorkspaceBackup(applications: string, draft: LocalWorkspaceDraft, documents: LocalDocument[], career?: CareerMemory) {
   const encoded = await Promise.all(documents.map(async ({ file, ...details }) => ({
     ...details,
     content: bytesToBase64(new Uint8Array(await file.arrayBuffer())),
   })));
   return JSON.stringify(backupSchema.parse({
-    format: 'Motivationsboost-Arbeitsplatz', version: 1, applications, draft, documents: encoded,
+    format: 'Motivationsboost-Arbeitsplatz', version: 1, applications, draft, documents: encoded, career,
   }));
 }
 

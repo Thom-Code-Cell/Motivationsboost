@@ -1,15 +1,48 @@
+import { z } from 'zod/v3';
+import { productLocales } from './product-locale';
+
 export const applicationPrivacyNotices = {
-  de: 'Datenschutzhinweis zur Bewerbung\nIch widerspreche der KI-gestützten Analyse, Bewertung, Profilbildung und Selektion meiner Bewerbungsunterlagen durch den Empfänger sowie ihrer Nutzung zum Training von KI-Systemen. Ich bitte um eine persönliche Beurteilung meiner Bewerbung durch eine natürliche Person. Die rein administrative elektronische Verarbeitung bleibt davon unberührt.',
-  en: 'Application privacy notice\nI object to the recipient using AI to analyse, assess, profile or screen my application documents, or using them to train AI systems. I request a personal assessment of my application by a human reviewer. Routine electronic administrative processing is unaffected.',
-  fr: 'Protection des données de candidature\nJe m’oppose à l’analyse, à l’évaluation, au profilage et à la sélection de mes documents de candidature par des systèmes d’IA utilisés par le destinataire, ainsi qu’à leur utilisation pour entraîner des systèmes d’IA. Je demande un examen personnel de ma candidature par une personne physique. Le traitement électronique purement administratif reste possible.',
-  it: 'Informativa sulla protezione dei dati della candidatura\nMi oppongo all’analisi, alla valutazione, alla profilazione e alla selezione dei miei documenti di candidatura mediante sistemi di IA da parte del destinatario, nonché al loro utilizzo per addestrare sistemi di IA. Chiedo una valutazione personale della mia candidatura da parte di una persona fisica. Il trattamento elettronico puramente amministrativo rimane impregiudicato.',
+  de: 'Hinweis zur Bewerbungsprüfung\nIch bitte darum, meine Bewerbungsunterlagen durch eine verantwortliche Person individuell prüfen zu lassen und Entscheidungen über meine Bewerbung nicht ausschliesslich auf Grundlage automatisierter Verfahren oder KI-gestützter Bewertungssysteme zu treffen.',
+  en: 'Request for human review of my application\nI ask that a responsible person review my application documents individually and that decisions about my application not be made solely on the basis of automated processes or AI-assisted assessment systems.',
+  fr: 'Demande d’examen humain de ma candidature\nJe demande qu’une personne responsable examine individuellement mon dossier de candidature et que les décisions relatives à ma candidature ne reposent pas exclusivement sur des procédures automatisées ou des systèmes d’évaluation assistés par l’IA.',
+  it: 'Richiesta di revisione umana della candidatura\nChiedo che una persona responsabile esamini individualmente i miei documenti di candidatura e che le decisioni sulla mia candidatura non si basino esclusivamente su procedure automatizzate o su sistemi di valutazione assistiti dall’IA.',
 } as const;
 
 export type PrivacyNoticeLanguage = keyof typeof applicationPrivacyNotices;
+export const reviewDocumentKinds = ['letter', 'cv', 'email'] as const;
+export type ReviewDocumentKind = (typeof reviewDocumentKinds)[number];
+export const maximumNoticeLength = 1600;
 
-export function appendApplicationPrivacyNotice(text: string, enabled: boolean, language: PrivacyNoticeLanguage = 'de'): string {
-  if (!enabled || !text.trim()) return text;
-  const notice = applicationPrivacyNotices[language];
+export const applicationReviewSchema = z.object({
+  active: z.boolean().default(false),
+  language: z.enum(productLocales).optional(),
+  enabled: z.array(z.enum(reviewDocumentKinds)).max(reviewDocumentKinds.length),
+  customText: z.object({
+    de: z.string().max(maximumNoticeLength).optional(), en: z.string().max(maximumNoticeLength).optional(),
+    fr: z.string().max(maximumNoticeLength).optional(), it: z.string().max(maximumNoticeLength).optional(),
+  }).strict(),
+}).strict();
+
+export type ApplicationReview = z.infer<typeof applicationReviewSchema>;
+export const defaultApplicationReview: ApplicationReview = { active: false, enabled: ['letter'], customText: {} };
+
+export function reviewNoticeText(preference: ApplicationReview, documentLanguage: PrivacyNoticeLanguage) {
+  const language = preference.language ?? documentLanguage;
+  const text = preference.customText[language] ?? applicationPrivacyNotices[language];
+  return text.replace(/\r\n?/g, '\n').replace(/[^\S\n]/gu, ' ')
+    .replace(/[\p{Cc}\p{Cf}]/gu, character => character === '\n' ? '\n' : '').trim();
+}
+
+export function appendVisibleReviewNotice(text: string, notice: string): string {
+  if (!notice || !text.trim()) return text;
   if (text.includes(notice)) return text;
   return text.trimEnd() + '\n\n' + notice;
+}
+
+export function appendApplicationPrivacyNotice(text: string, enabled: boolean, language: PrivacyNoticeLanguage = 'de'): string {
+  return appendVisibleReviewNotice(text, enabled ? applicationPrivacyNotices[language] : '');
+}
+
+export function reviewForDocument(text: string, kind: ReviewDocumentKind, preference: ApplicationReview, language: PrivacyNoticeLanguage) {
+  return appendVisibleReviewNotice(text, preference.active && preference.enabled.includes(kind) ? reviewNoticeText(preference, language) : '');
 }

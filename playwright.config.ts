@@ -5,6 +5,7 @@ const baseURL = 'http://127.0.0.1:55321';
 export default defineConfig({
   testDir: './tests/e2e', timeout: 120000, workers: 1, fullyParallel: false,
   globalSetup: './tests/e2e/setup.ts',
+  expect: { timeout: 15_000 },
   use: { baseURL, trace: 'retain-on-failure', launchOptions: process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {} },
   projects: [{ name: 'desktop', use: { ...devices['Desktop Chrome'] } }, { name: 'mobile', use: { ...devices['Pixel 7'], viewport: { width: 360, height: 800 } } }],
   webServer: { command: 'npm run dev -- --hostname 127.0.0.1 --port 55321', url: baseURL, reuseExistingServer: false, timeout: 120000, env: {

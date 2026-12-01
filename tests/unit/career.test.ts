@@ -1,7 +1,8 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const mocks = vi.hoisted(() => ({ session: vi.fn(), reserve: vi.fn(), settle: vi.fn(), provider: vi.fn() }));
+const mocks = vi.hoisted(() => ({ session: vi.fn(), reserve: vi.fn(), settle: vi.fn(), provider: vi.fn(), search: vi.fn() }));
+vi.mock('@/lib/server/career-jobs', () => ({ searchCareerJobFeeds: mocks.search }));
 vi.mock('@/lib/server/app-session', () => ({ requireAppSession: mocks.session }));
 vi.mock('@/lib/server/ai-spend-store', () => ({
   AiSpendBlocked: class extends Error {}, DuplicateAiRequest: class extends Error {},
@@ -15,6 +16,9 @@ import { POST } from '@/app/api/v2/career/route';
 import { PaidPassRequired } from '@/lib/server/ai-credits';
 import { attributablePayout } from '@/lib/server/payrexx-ai-revenue';
 import { letterStyleHints } from '@/lib/letter-style-review';
+import { PLANS } from '@/lib/plans';
+import { approvedTextModel, commercialTextModel } from '@/lib/ai-spend';
+import { gradeCareerMatch } from '@/lib/career-match';
 
 const application = {
   cv: 'Fiktiver Lebenslauf mit dokumentierten Erfahrungen.',
@@ -75,6 +79,93 @@ it('assembles editable documents from the applicant text and selected IDs', asyn
   }));
   expect((await POST(request(dossier))).status).toBe(502);
   expect(mocks.settle).toHaveBeenLastCalledWith('synthetic-receipt', expect.any(Number), true);
+});
+
+it('executes only a validated job search after reserving the single provider call', async () => {
+  const chat = {
+    action: 'chat', language: 'de', creditCost: 1, consent: true, topic: 'general', starter: true,
+    cv: 'Legacy CV field must never reach the provider',
+    history: [{ role: 'user', text: 'Suche Stellen für Disposition in Bern.' }],
+  };
+  const result = { reply: 'Betriebsmeldung', jobSearch: { results: [], sources: [], omitted: 0 } };
+  const usage = { input_tokens: 300, output_tokens: 30 };
+  mocks.search.mockResolvedValue(result);
+  mocks.provider.mockResolvedValueOnce(Response.json({ status: 'completed', usage, output: [
+    { type: 'function_call', name: 'search_employer_feeds', arguments: '{"query":"Disposition","region":"Bern"}' },
+  ] }));
+  const response = await POST(request(chat));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(result);
+  expect(mocks.provider).toHaveBeenCalledTimes(1);
+  expect(mocks.provider.mock.calls[0][1].input).not.toContain(chat.cv);
+  expect(mocks.reserve.mock.invocationCallOrder[0]).toBeLessThan(mocks.provider.mock.invocationCallOrder[0]);
+  expect(mocks.reserve.mock.calls[0][3]).toMatchObject({ starterOnly: true, requiresPaidPass: false, credits: 1 });
+  expect(mocks.search).toHaveBeenCalledExactlyOnceWith('Disposition', 'Bern', 'de');
+  expect(mocks.settle).toHaveBeenLastCalledWith('synthetic-receipt', expect.any(Number), false);
+
+  mocks.provider.mockResolvedValueOnce(Response.json({ status: 'completed', usage, output: [
+    { type: 'function_call', name: 'search_employer_feeds', arguments: '{"query":"Disposition","region":"Bern","url":"https://example.test"}' },
+  ] }));
+  expect((await POST(request(chat))).status).toBe(502);
+  expect(mocks.search).toHaveBeenCalledTimes(1);
+  expect(mocks.settle).toHaveBeenLastCalledWith('synthetic-receipt', expect.any(Number), true);
+});
+
+it('blocks an unapproved paid expansion before reservation and identifies a FREE match as three credits', async () => {
+  const match = {
+    action: 'match', language: 'de', consent: true, creditCost: 2,
+    excerpts: { vacancy: 'Wir suchen Logistiker mit Dispositionserfahrung.', evidence: 'Synthetischer Nachweis über Disposition.' },
+  };
+  expect((await POST(request(match))).status).toBe(503);
+  expect(mocks.reserve).not.toHaveBeenCalled();
+  mocks.provider.mockResolvedValueOnce(Response.json({ status: 'completed', output_text: '{"requirements":[]}',
+    usage: { input_tokens: 600, output_tokens: 60 } }));
+  expect((await POST(request({ ...match, starter: true, creditCost: 3 }))).status).toBe(200);
+  expect(mocks.reserve.mock.calls[0][3]).toMatchObject({ starterOnly: true, feature: 'match', credits: 3 });
+});
+
+it('retains standard FREE context limits and chooses the approved in-depth model only after reserving six credits', async () => {
+  const history = Array.from({ length: 9 }, (_, index) => ({ role: index === 8 ? 'user' : 'assistant', text: 'Relevanter Kontext '.repeat(30) }));
+  const chat = { action: 'chat', language: 'de', consent: true, topic: 'general', history,
+    summaries: ['Früheres Ziel: Karrierewechsel.'], documentEvidence: [{ kind: 'qualification', text: 'Diplom als Betriebswirtin' }] };
+  expect((await POST(request({ ...chat, detailed: true, starter: true, creditCost: 6 }))).status).toBe(409);
+  expect((await POST(request({ ...chat, detailed: true, creditCost: 6 }))).status).toBe(503);
+  expect(mocks.reserve).not.toHaveBeenCalled();
+  mocks.provider.mockResolvedValueOnce(Response.json({ status: 'completed', output_text: 'Standard', usage: { input_tokens: 600, output_tokens: 30 } }));
+  expect((await POST(request({ ...chat, starter: true, creditCost: 1 }))).status).toBe(200);
+  expect(mocks.provider.mock.calls[0][1]).toMatchObject({ model: commercialTextModel, max_output_tokens: 740, store: false });
+  expect(mocks.reserve.mock.calls[0][2]).toBeLessThanOrEqual(10_000);
+  expect(JSON.parse(mocks.provider.mock.calls[0][1].input).history).toHaveLength(5);
+
+  const costs = { vatBps: 810, paymentFeeMicros: 100_000, fxRiskMicros: 30_000, searchMicros: 0,
+    automationMicros: 0, infrastructureMicros: 10_000, failureMicros: 0, acquisitionMicros: 0 };
+  vi.stubEnv('MOTIVATIONS_CAREER_ECONOMICS_APPROVAL', JSON.stringify({ sourceReference: 'synthetic-only',
+    approvedUntil: new Date(Date.now() + 360000).toISOString(), freeAccounts: 2, freeAdditionalCostMicrosPerAccount: 10_000,
+    costs: Object.fromEntries(Object.keys(PLANS).map(plan => [plan, costs])),
+    volumes: Object.fromEntries(Object.keys(PLANS).map(plan => [plan, 1])) }));
+  const reply = 'Eine detaillierte, kostenbegrenzte Antwort. '.repeat(85).trim();
+  mocks.provider.mockResolvedValueOnce(Response.json({ status: 'completed', output_text: reply, usage: { input_tokens: 2000, output_tokens: 1200 } }));
+  const detailed = await POST(request({ ...chat, detailed: true, creditCost: 6 }));
+  expect(detailed.status).toBe(200);
+  expect((await detailed.json()).reply).toBe(reply);
+  expect(mocks.provider.mock.calls[1][1]).toMatchObject({ model: approvedTextModel, max_output_tokens: 1300, store: false });
+  expect(JSON.parse(mocks.provider.mock.calls[1][1].input).history).toHaveLength(9);
+  expect(mocks.reserve.mock.calls[1][3]).toMatchObject({ credits: 6, requiresPaidPass: true, starterOnly: false });
+  expect(mocks.reserve.mock.calls[1][2]).toBeLessThanOrEqual(60_000);
+});
+
+it('scores only requirements quoted from the vacancy and downgrades fabricated evidence', () => {
+  const vacancy = 'Zwingend: Disposition von Gütern. Vorteil: Englisch. Weiterbildung in Logistik erwünscht.';
+  const evidence = 'Disposition von Gütern. Englisch B1.';
+  const result = gradeCareerMatch(JSON.stringify({ requirements: [
+    { quote: 'Disposition von Gütern', priority: 'required', level: 'supported', evidence: 'Disposition von Gütern' },
+    { quote: 'Englisch', priority: 'preferred', level: 'partial', evidence: 'Englisch B1' },
+    { quote: 'Weiterbildung in Logistik', priority: 'preferred', level: 'supported', evidence: 'Erfundener Abschluss' },
+    { quote: 'Nicht im Inserat', priority: 'required', level: 'supported', evidence: 'Englisch B1' },
+  ] }), vacancy, evidence);
+  expect(result?.score).toBe(70);
+  expect(result?.requirements.map(item => item.level)).toEqual(['supported', 'partial', 'unproven']);
+  expect(result?.requirements[2].evidence).toBe('');
 });
 
 it('requires a fully attributable payout and recognises attributable corrections and reversals', () => {

@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { freeStartCredits, PLANS, type PlanId } from '@/lib/plans';
 import { publicProductApproved } from '@/lib/public-product';
 import { databasePool } from './postgres';
+import { flexibleStarterApproved } from '@/lib/career-economics';
 
 export class InsufficientCredits extends Error {}
 export class PaidPassRequired extends Error {}
@@ -91,42 +92,57 @@ export async function hasActivePaidPass(db: Pick<PoolClient, 'query'>, userId: s
   return Boolean(rowCount);
 }
 
-async function starterCreditsAvailable(db: Pick<PoolClient, 'query'>, userId: string, sandbox: boolean, paidPass?: boolean) {
-  if (sandbox || !publicProductApproved()) return false;
-  const { rows: [schema] } = await db.query<{ ready: boolean }>(
-    "SELECT to_regclass('ai_free_start_credit_redemptions') IS NOT NULL AS ready",
-  );
-  if (!schema?.ready) return false;
+async function starterCreditsRemaining(db: Pick<PoolClient, 'query'>, userId: string, sandbox: boolean, paidPass?: boolean) {
+  if (sandbox || !publicProductApproved() || paidPass) return { balance: 0, flexible: false };
+  const { rows: [schema] } = await db.query<{ ready: boolean; flexible: boolean }>(`
+    SELECT to_regclass('ai_free_start_credit_redemptions') IS NOT NULL AS ready,
+      to_regclass('ai_free_start_credit_debits') IS NOT NULL AS flexible`);
+  if (!schema?.ready) return { balance: 0, flexible: false };
   const { rowCount } = await db.query(`
     SELECT 1 FROM "user" u WHERE u.id = $1 AND u."emailVerified" = true
       AND NOT EXISTS (SELECT 1 FROM ai_free_start_credit_redemptions r WHERE r.user_id = u.id)`, [userId]);
-  return Boolean(rowCount) && !(paidPass ?? await hasActivePaidPass(db, userId));
+  if (!rowCount || (paidPass ?? await hasActivePaidPass(db, userId))) {
+    return { balance: 0, flexible: schema.flexible && flexibleStarterApproved() };
+  }
+  if (!schema.flexible) return { balance: freeStartCredits, flexible: false };
+  const { rows: [usage] } = await db.query<{ credits: number }>(
+    'SELECT coalesce(sum(credits), 0)::int AS credits FROM ai_free_start_credit_debits WHERE user_id = $1', [userId],
+  );
+  return { balance: Math.max(0, freeStartCredits - usage.credits), flexible: flexibleStarterApproved() };
 }
 
 export async function creditStatus(userId: string, sandbox: boolean) {
   const db = databasePool();
   const paid = (await availableBuckets(db, userId, sandbox)).reduce((total, bucket) => total + bucket.available, 0);
   const paidPass = !sandbox && await hasActivePaidPass(db, userId);
-  const starterBalance = await starterCreditsAvailable(db, userId, sandbox, paidPass) ? freeStartCredits : 0;
-  return { paidBalance: paid, starterBalance, balance: Math.max(paid, starterBalance), paidPass };
+  const starter = await starterCreditsRemaining(db, userId, sandbox, paidPass);
+  return { paidBalance: paid, starterBalance: starter.balance, starterFlexible: starter.flexible, balance: Math.max(paid, starter.balance), paidPass };
 }
 
 export async function creditBalance(userId: string, sandbox: boolean) {
   return (await creditStatus(userId, sandbox)).balance;
 }
 
-export async function reserveCredits(db: PoolClient, userId: string, spendId: string, credits: number, sandbox: boolean, startCreditEligible = true) {
+export async function reserveCredits(db: PoolClient, userId: string, spendId: string, credits: number,
+  sandbox: boolean, startCreditEligible = true, starterOnly = false) {
   const buckets = await availableBuckets(db, userId, sandbox);
   const balance = buckets.reduce((sum, bucket) => sum + bucket.available, 0);
-  if (balance < credits && startCreditEligible && credits === freeStartCredits &&
-      await starterCreditsAvailable(db, userId, sandbox)) {
+  if ((starterOnly || balance < credits) && startCreditEligible && credits <= freeStartCredits) {
+    // Lock the account before reading the spend rows, including when allocation crosses a month boundary.
+    await db.query('SELECT 1 FROM "user" WHERE id = $1 FOR NO KEY UPDATE', [userId]);
+    const available = await starterCreditsRemaining(db, userId, sandbox);
+    if (available.balance < credits || (!available.flexible && (credits !== freeStartCredits || starterOnly))) throw new InsufficientCredits();
+    if (available.flexible) {
+      await db.query('INSERT INTO ai_free_start_credit_debits (spend_id, user_id, credits) VALUES ($1, $2, $3)', [spendId, userId, credits]);
+      return 'start';
+    }
     const redeemed = await db.query(`
       INSERT INTO ai_free_start_credit_redemptions (user_id, spend_id) VALUES ($1, $2)
       ON CONFLICT (user_id) DO NOTHING RETURNING user_id`, [userId, spendId]);
     if (!redeemed.rowCount) throw new InsufficientCredits();
     return 'start';
   }
-  if (balance < credits) throw new InsufficientCredits();
+  if (starterOnly || balance < credits) throw new InsufficientCredits();
   let left = credits;
   for (const bucket of buckets) {
     if (left === 0) break;
@@ -146,9 +162,10 @@ export async function reserveCredits(db: PoolClient, userId: string, spendId: st
 }
 
 export async function restoreCredits(db: PoolClient, spendId: string) {
-  const { rows: [schema] } = await db.query<{ ready: boolean }>(
-    "SELECT to_regclass('ai_free_start_credit_redemptions') IS NOT NULL AS ready",
-  );
+  const { rows: [schema] } = await db.query<{ ready: boolean; flexible: boolean }>(`
+    SELECT to_regclass('ai_free_start_credit_redemptions') IS NOT NULL AS ready,
+      to_regclass('ai_free_start_credit_debits') IS NOT NULL AS flexible`);
+  if (schema?.flexible) await db.query('DELETE FROM ai_free_start_credit_debits WHERE spend_id = $1', [spendId]);
   if (schema?.ready) await db.query('DELETE FROM ai_free_start_credit_redemptions WHERE spend_id = $1', [spendId]);
   await db.query(`
     UPDATE ai_credit_usage u SET spent = u.spent - d.credits

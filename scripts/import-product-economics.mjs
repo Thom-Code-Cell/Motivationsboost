@@ -9,7 +9,7 @@ const connectionString = process.env.MOTIVATIONS_ECONOMICS_DATABASE_URL;
 if (!inputFile || !connectionString) throw new Error('Provide a JSON posting file and a dedicated economics database connection.');
 const entries = JSON.parse(await readFile(inputFile, 'utf8'));
 const plans = new Set(['free', 'weekly', 'monthly', 'yearly', 'poweruser', 'credits_small', 'credits_large', 'portfolio']);
-const categories = new Set(['net_sales', 'refund', 'chargeback', 'payment_fee', 'acquisition', 'support', 'operations', 'shared_fixed', 'new_paying_customers']);
+const categories = new Set(['net_sales', 'refund', 'chargeback', 'payment_fee', 'acquisition', 'support', 'operations', 'shared_fixed', 'new_paying_customers', 'search', 'infrastructure']);
 if (!Array.isArray(entries) || !entries.length || entries.length > 10_000) throw new Error('Expected 1–10,000 postings.');
 for (const entry of entries) {
   if (!entry || typeof entry !== 'object' ||

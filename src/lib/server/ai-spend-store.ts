@@ -4,7 +4,7 @@ import { databasePool } from './postgres';
 import { commercialAiBudgetLimit, monthlyAiBudget } from './ai-budget-limit';
 import { hasCurrentCreditCapacity } from './payrexx-credit-funding';
 import { hasActivePaidPass, PaidPassRequired, reserveCredits, restoreCredits } from './ai-credits';
-import { chfMicrosPerCredit } from '@/lib/plans';
+import { chfMicrosPerCredit, maximumCostPerCreditMicros } from '@/lib/plans';
 
 export class AiSpendBlocked extends Error {}
 export class DuplicateAiRequest extends Error {}
@@ -14,7 +14,10 @@ type CreditCharge = {
   sandbox: boolean;
   startCreditEligible?: boolean;
   requiresPaidPass?: boolean;
+  starterOnly?: boolean;
+  feature?: 'match' | 'web_job_search';
   action?: 'evidence' | 'chat' | 'dossier';
+  internalSearch?: boolean;
 };
 
 export { commercialAiBudgetLimit } from "./ai-budget-limit";
@@ -31,7 +34,8 @@ export function reserveProductionAiSmoke(userId: string, requestId: string, amou
 async function reserveSpend(userId: string, requestId: string, amount: number,
   charge?: CreditCharge, productionSmoke = false) {
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 10_000_000) throw new AiSpendBlocked();
-  if (charge && (!Number.isSafeInteger(charge.credits) || charge.credits <= 0 || amount > charge.credits * chfMicrosPerCredit)) {
+  if (charge && (!Number.isSafeInteger(charge.credits) || charge.credits <= 0 ||
+      amount > charge.credits * Math.min(chfMicrosPerCredit, maximumCostPerCreditMicros))) {
     throw new AiSpendBlocked();
   }
   const commercial = productionSmoke || (charge && !charge.sandbox);
@@ -71,13 +75,33 @@ async function reserveSpend(userId: string, requestId: string, amount: number,
       if (committedSales.rowCount) throw new AiSpendBlocked();
     }
     if (charge) {
+      if (charge.feature === 'web_job_search') {
+        // The same transaction covers idempotency, the lifetime pilot cap and the credit.
+        const cap = await db.query(`
+          UPDATE brave_job_search_pilot SET attempts = attempts + 1
+          WHERE id AND attempts < 200 RETURNING attempts`);
+        if (!cap.rowCount) throw new AiSpendBlocked();
+        const recent = await db.query(`
+          SELECT 1 FROM ai_spend_reservations
+          WHERE user_id = $1 AND request_feature = 'web_job_search' AND created_at >= now() - interval '1 day'
+          HAVING count(*) >= 12 OR max(created_at) >= now() - interval '1 minute'`, [userId]);
+        if (recent.rowCount) throw new AiSpendBlocked();
+      }
       if (charge.requiresPaidPass && !await hasActivePaidPass(db, userId)) throw new PaidPassRequired();
-      const source = await reserveCredits(db, userId, id, charge.credits, charge.sandbox, charge.startCreditEligible);
-      if (source === 'start' && !await hasCurrentCreditCapacity(db, 0, activeLimit)) throw new AiSpendBlocked();
+      const source = charge.internalSearch && charge.feature === 'web_job_search' && !charge.sandbox
+        ? null
+        : await reserveCredits(db, userId, id, charge.credits, charge.sandbox, charge.startCreditEligible, charge.starterOnly);
+      if (source === 'start') {
+        const { rowCount } = await db.query(`
+          SELECT 1 FROM ai_spend_reservations WHERE user_id = $1 AND created_at >= now() - interval '5 minutes'
+          OFFSET 8 LIMIT 1`, [userId]);
+        if (rowCount || !await hasCurrentCreditCapacity(db, 0, activeLimit)) throw new AiSpendBlocked();
+      }
       if (charge.action) await db.query(
         'UPDATE ai_spend_reservations SET action = $2, starter_credit = $3 WHERE id = $1',
         [id, charge.action, source === 'start'],
       );
+      if (charge.feature) await db.query('UPDATE ai_spend_reservations SET request_feature = $2 WHERE id = $1', [id, charge.feature]);
     }
     await db.query('COMMIT');
     return id;
@@ -97,11 +121,11 @@ export async function settleAiSpend(id: string, actual: number | undefined, retu
       'SELECT product_month::text FROM ai_spend_reservations WHERE id = $1', [id]);
     if (scope?.product_month) await db.query('SELECT 1 FROM ai_product_spend WHERE month = $1 FOR UPDATE', [scope.product_month]);
     else await db.query("SELECT 1 FROM ai_spend_budget WHERE id = 'internal-test' FOR UPDATE");
-    const reservation = await db.query<{ reserved_micros: number; actual_micros: number | null; product_month: string | null }>(
-      'SELECT reserved_micros, actual_micros, product_month::text FROM ai_spend_reservations WHERE id = $1 FOR UPDATE', [id],
+    const reservation = await db.query<{ reserved_micros: number; actual_micros: number | null; product_month: string | null; starter_credit: boolean }>(
+      'SELECT reserved_micros, actual_micros, product_month::text, starter_credit FROM ai_spend_reservations WHERE id = $1 FOR UPDATE', [id],
     );
     const row = reservation.rows[0];
-    if (row && returnCredits) {
+    if (row && returnCredits && (!row.starter_credit || (actual === 0 && (row.actual_micros === null || row.actual_micros === 0)))) {
       const restored = await db.query(`UPDATE ai_spend_reservations SET credits_restored = true
         WHERE id = $1 AND NOT credits_restored RETURNING id`, [id]);
       if (restored.rowCount) await restoreCredits(db, id);

@@ -1,20 +1,29 @@
 'use client';
+
+import { recordGuideSignup } from '@/components/guide-entry';
+import { guideWorkspaceAnchors, type GuideId } from '@/lib/career-guides';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { createAuthClient } from 'better-auth/react';
 import { Applications } from './applications';
 import { ProductLanguagePicker, useProductLanguage } from '@/components/product-language';
 import { authCopy } from '@/lib/product-auth-copy';
+import { freeStartCopy } from '@/lib/free-start-copy';
 import { legalCopy } from '@/lib/legal-translations';
 import { productDraftCopy } from '@/lib/product-draft-copy';
-import { productLanguageHeader } from '@/lib/product-locale';
+import { isProductLocale, productLanguageHeader, productLocales, type ProductLocale } from '@/lib/product-locale';
 import { LocalDocuments } from './local-documents';
+import { CvStudio } from './cv-studio';
 import { CareerWorkspace } from './career-workspace';
 import { JobPostingImport } from './job-posting-import';
 import { WorkspaceBackup } from './workspace-backup';
 import { WeeklyTestCheckout } from './weekly-test-checkout';
 import { SubscriptionCheckout } from './subscription-checkout';
-import { applicationPrivacyNotices, appendApplicationPrivacyNotice, type PrivacyNoticeLanguage } from '@/lib/application-privacy-notice';
+import { applicationReviewSchema, defaultApplicationReview, reviewForDocument, reviewNoticeText, type ApplicationReview, type ReviewDocumentKind } from '@/lib/application-privacy-notice';
+import { applicationReviewCopy } from '@/lib/application-review-copy';
+import { createApplicationDocument, UnsupportedApplicationPdf, type ApplicationDocumentFormat } from '@/lib/application-document-export';
+import { ApplicationReviewEditor, ApplicationReviewSettings } from './application-review';
+import { recordProductEvent } from '@/lib/site-telemetry';
 import { readLocalRecord, updateLocalRecord } from '@/lib/local-workspace';
 import { guidedLetter, letterDraftInput, prepareExternalDraftInput } from '@/lib/letter-draft';
 import { evidenceItem, evidenceKinds, type EvidenceItem } from '@/lib/letter-evidence';
@@ -26,7 +35,8 @@ const auth = createAuthClient();
 const fields = ['cv', 'job', 'motivation', 'example', 'contribution'] as const;
 type Field = typeof fields[number];
 type BetaUser = { id: string; name?: string | null; email?: string | null };
-type CreditQuote = { available: boolean; cost: number; balance: number | null; paidBalance?: number; starterBalance?: number; paidPass?: boolean };
+type CreditQuote = { available: boolean; cost: number; balance: number | null; paidBalance?: number; starterBalance?: number;
+  starterFlexible?: boolean; paidPass?: boolean; paidExpansion?: boolean };
 const creditCopy = {
   de: { cost: 'KI-Belegauswahl für', balance: 'Verfügbare Credits', unavailable: 'KI-Belegauswahl derzeit nicht verfügbar.', low: 'Dein Guthaben reicht für diese KI-Aktion nicht aus.', consent: 'Ich erlaube die Übermittlung meiner aufbereiteten Eingaben an OpenAI. Entferne zuvor unnötige personenbezogene Angaben.', action: 'KI-Belegauswahl starten', noTopUp: 'Deine lokalen Unterlagen bleiben zugänglich. Es werden keine Credits automatisch nachgekauft.' },
   en: { cost: 'AI evidence selection for', balance: 'Available credits', unavailable: 'AI evidence selection is currently unavailable.', low: 'Your balance is too low for this AI action.', consent: 'I allow my prepared inputs to be sent to OpenAI. Remove personal details that are unnecessary for the draft.', action: 'Start AI evidence selection', noTopUp: 'Your local documents remain accessible. Credits are never purchased automatically.' },
@@ -34,13 +44,24 @@ const creditCopy = {
   it: { cost: 'Selezione delle evidenze tramite IA per', balance: 'Crediti disponibili', unavailable: 'La selezione tramite IA non è al momento disponibile.', low: 'Il saldo è insufficiente per questa azione IA.', consent: 'Autorizzo l’invio a OpenAI dei dati preparati. Rimuovi i dati personali non necessari alla bozza.', action: 'Avvia la selezione tramite IA', noTopUp: 'I documenti locali rimangono accessibili. Non vengono acquistati crediti automaticamente.' },
 } as const;
 const details = ['action', 'result'] as const;
+const outputLanguageLabels = {
+  de: ['Sprache der Bewerbungsunterlagen', 'Wie Oberfläche'],
+  en: ['Application document language', 'Same as interface'],
+  fr: ['Langue des documents de candidature', 'Comme l’interface'],
+  it: ['Lingua dei documenti di candidatura', 'Come l’interfaccia'],
+} as const;
+const outputLanguageNames = { de: 'Deutsch', en: 'English', fr: 'Français', it: 'Italiano' };
 const emptyDraft: Record<Field | typeof details[number], string> = {
   cv: '', job: '', motivation: '', example: '', contribution: '', action: '', result: '',
 };
 
-function restoredDraft(stored: unknown) {
+function restoredDraft(stored: unknown): {
+  values: typeof emptyDraft; letter: string; evidence: EvidenceItem[]; outputLanguage?: ProductLocale;
+  reviewNotice?: ApplicationReview; applicationEmail?: string;
+} {
   if (!stored || typeof stored !== 'object') return { values: emptyDraft, letter: '', evidence: [] as EvidenceItem[] };
-  const result = stored as { values?: Partial<Record<keyof typeof emptyDraft, unknown>>; letter?: unknown; evidence?: unknown };
+  const result = stored as { values?: Partial<Record<keyof typeof emptyDraft, unknown>>; letter?: unknown; evidence?: unknown;
+    outputLanguage?: unknown; reviewNotice?: unknown; applicationEmail?: unknown };
   const values = { ...emptyDraft };
   const evidence = Array.isArray(result.evidence) ? result.evidence.slice(0, 12).flatMap((item: unknown) => {
     if (!item || typeof item !== 'object' || !('kind' in item) || !('text' in item) || typeof item.text !== 'string') return [];
@@ -51,13 +72,21 @@ function restoredDraft(stored: unknown) {
     const value = result.values?.[field];
     if (typeof value === 'string') values[field] = value.slice(0, 12000);
   }
-  return { values, letter: typeof result.letter === 'string' ? result.letter.slice(0, 30000) : '', evidence };
+  const reviewNotice = applicationReviewSchema.safeParse(result.reviewNotice);
+  return { values, letter: typeof result.letter === 'string' ? result.letter.slice(0, 30000) : '', evidence,
+    outputLanguage: typeof result.outputLanguage === 'string' && isProductLocale(result.outputLanguage) ? result.outputLanguage : undefined,
+    reviewNotice: reviewNotice.success ? reviewNotice.data : undefined,
+    applicationEmail: typeof result.applicationEmail === 'string' ? result.applicationEmail.slice(0, 12000) : undefined,
+  };
 }
 
-export function ApplicationWorkspace({ android = false, billing = false, deletionRequested = false }: { android?: boolean; billing?: boolean; deletionRequested?: boolean } = {}) {
+export function ApplicationWorkspace({ android = false, billing = false, deletionRequested = false, flexibleStarter = false, initialSignup = false, guideTool }: {
+  android?: boolean; billing?: boolean; deletionRequested?: boolean; flexibleStarter?: boolean; initialSignup?: boolean; guideTool?: GuideId;
+} = {}) {
   return process.env.NEXT_PUBLIC_INTERNAL_TEST_MODE === 'true'
     ? <InternalBetaPage android={android} />
-    : <AuthenticatedBetaPage android={android} billing={billing} deletionRequested={deletionRequested} />;
+    : <AuthenticatedBetaPage android={android} billing={billing} deletionRequested={deletionRequested}
+      flexibleStarter={flexibleStarter} initialSignup={initialSignup} guideTool={guideTool} />;
 }
 
 function InternalBetaPage({ android }: { android: boolean }) {
@@ -75,19 +104,25 @@ function InternalBetaPage({ android }: { android: boolean }) {
       </main>;
 }
 
-function AuthenticatedBetaPage({ android, billing, deletionRequested }: { android: boolean; billing: boolean; deletionRequested: boolean }) {
+function AuthenticatedBetaPage({ android, billing, deletionRequested, flexibleStarter, initialSignup, guideTool }: {
+  android: boolean; billing: boolean; deletionRequested: boolean; flexibleStarter: boolean; initialSignup: boolean; guideTool?: GuideId;
+}) {
   const workspacePath = android ? '/android' : '/app';
   const legalRoot = android ? '/android' : '';
   const locale = useProductLanguage();
   const words = authCopy[locale];
   const { data: session, isPending } = auth.useSession();
-  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>(initialSignup ? 'signup' : 'signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const sessionId = session?.user.id;
+  useEffect(() => {
+    if (sessionId) { recordProductEvent('active'); void recordGuideSignup(); }
+  }, [sessionId]);
   if (isPending) return <main lang={locale} className="mx-auto max-w-3xl px-5 py-10"><p>{words.checking}</p></main>;
   if (!session) return <main lang={locale} className="mx-auto max-w-3xl space-y-6 px-5 py-10">
     <Header />
@@ -105,7 +140,7 @@ function AuthenticatedBetaPage({ android, billing, deletionRequested }: { androi
         }
         const fetchOptions = { headers: { [productLanguageHeader]: locale } };
         const result = mode === 'signup'
-          ? await auth.signUp.email({ name: name.trim(), email: email.trim(), password, ...(android ? { callbackURL: workspacePath } : {}) }, fetchOptions)
+          ? await auth.signUp.email({ name: name.trim(), email: email.trim(), password, ...((android || guideTool) ? { callbackURL: guideTool ? workspacePath + '?tool=' + guideTool + '&lang=' + locale : workspacePath } : {}) }, fetchOptions)
           : await auth.signIn.email({ email: email.trim(), password }, fetchOptions);
         if (result.error) throw new Error(words.failure);
         if (mode === 'signup' && process.env.NEXT_PUBLIC_EMAIL_VERIFICATION_REQUIRED === 'true') {
@@ -115,7 +150,10 @@ function AuthenticatedBetaPage({ android, billing, deletionRequested }: { androi
       finally { setBusy(false); }
     }}>
       <p>{mode === 'reset' ? words.resetIntro : words.intro}</p>
-      {mode === 'signup' && <label className="block space-y-1"><span>{words.name}</span><input required maxLength={100} autoComplete="name" value={name} onChange={e => setName(e.target.value)} className="w-full rounded-lg border p-3 text-slate-900" /></label>}
+      {mode === 'signup' && <>
+        <p className="text-sm">{freeStartCopy[locale].text}</p>
+        <label className="block space-y-1"><span>{words.name}</span><input required maxLength={100} autoComplete="name" value={name} onChange={e => setName(e.target.value)} className="w-full rounded-lg border p-3 text-slate-900" /></label>
+      </>}
       <label className="block space-y-1"><span>{words.email}</span><input required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className="w-full rounded-lg border p-3 text-slate-900" /></label>
       {mode !== 'reset' && <label className="block space-y-1"><span>{words.password} {mode === 'signup' && words.passwordLength}</span><input required minLength={mode === 'signup' ? 12 : 1} maxLength={128} type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} className="w-full rounded-lg border p-3 text-slate-900" /></label>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
@@ -131,9 +169,9 @@ function AuthenticatedBetaPage({ android, billing, deletionRequested }: { androi
   const user = session.user;
   const signOut = () => { void auth.signOut(); };
   if (billing) {
-    return <BillingWorkspace key={user.id} user={user} onSignOut={signOut} />;
+    return <BillingWorkspace key={user.id} user={user} onSignOut={signOut} flexibleStarter={flexibleStarter} />;
   }
-  return <BetaWorkspace key={user.id}
+  return <BetaWorkspace key={user.id} guideTool={guideTool}
     user={user}
     android={android}
     deletionRequested={deletionRequested}
@@ -170,7 +208,7 @@ function WorkspaceNavigation({ billing = false }: { billing?: boolean }) {
   </nav>;
 }
 
-function BillingWorkspace({ user, onSignOut }: { user: BetaUser; onSignOut: () => void }) {
+function BillingWorkspace({ user, onSignOut, flexibleStarter }: { user: BetaUser; onSignOut: () => void; flexibleStarter: boolean }) {
   const locale = useProductLanguage();
   const copy = productDraftCopy[locale];
   return <main lang={locale} className="mx-auto max-w-3xl space-y-6 px-5 py-10">
@@ -183,6 +221,7 @@ function BillingWorkspace({ user, onSignOut }: { user: BetaUser; onSignOut: () =
         <button className="underline" onClick={onSignOut}>{copy.signOut}</button>
       </div>
     </div>
+    <p className="text-sm">{flexibleStarter ? freeStartCopy[locale].flexibleAnswer : freeStartCopy[locale].answer}</p>
     <WeeklyTestCheckout />
     <SubscriptionCheckout />
   </main>;
@@ -234,12 +273,12 @@ function LetterEvidenceFields({ evidence, onChange }: { evidence: EvidenceItem[]
   </details>;
 }
 
-function BetaWorkspace({ user, onSignOut, internal = false, android = false, deletionRequested = false }: {
+function BetaWorkspace({ user, onSignOut, internal = false, android = false, deletionRequested = false, guideTool }: {
   user: BetaUser;
   onSignOut: () => void;
   internal?: boolean;
   android?: boolean;
-  deletionRequested?: boolean;
+  deletionRequested?: boolean; guideTool?: GuideId;
 }) {
   const workspacePath = android ? '/android' : '/app';
   const legalRoot = android ? '/android' : '';
@@ -247,10 +286,20 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
   const [values, setValues] = useState(emptyDraft);
   const language = useProductLanguage();
   const copy = productDraftCopy[language];
+  const reviewCopy = applicationReviewCopy[language];
+  const [outputLanguage, setOutputLanguage] = useState<ProductLocale>();
+  const documentLanguage = outputLanguage ?? language;
   const legalLabels = legalCopy[language];
   const [evidence, setEvidence] = useState<EvidenceItem[]>([]);
   const [letter, setLetter] = useState('');
   const [draftReady, setDraftReady] = useState(false);
+  useEffect(() => {
+    if (!guideTool || !draftReady) return;
+    const target = document.getElementById(guideWorkspaceAnchors[guideTool]);
+    const details = target?.closest('details');
+    if (details) details.open = true;
+    target?.scrollIntoView();
+  }, [guideTool, draftReady]);
   const [draftError, setDraftError] = useState<'loadFailed' | 'saveFailed'>();
   const [exportError, setExportError] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -262,10 +311,14 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
   const styleHints = letterStyleHints(letter, language);
   if (letter && (!values.action.trim() || !values.result.trim())) styleHints.push(review.missingDetails);
   const creditReady = Boolean(quote?.available && quote.cost === letterCredits && (quote.balance ?? 0) >= letterCredits);
-  const [includePrivacyNotice, setIncludePrivacyNotice] = useState(false);
-  const [noticeOverride, setNoticeLanguage] = useState<PrivacyNoticeLanguage>();
-  const noticeLanguage = noticeOverride ?? language;
-  const finalLetter = appendApplicationPrivacyNotice(letter, includePrivacyNotice, noticeLanguage);
+  const [reviewNotice, setReviewNotice] = useState<ApplicationReview>(defaultApplicationReview);
+  const [applicationEmail, setApplicationEmail] = useState('');
+  const [emailCopyStatus, setEmailCopyStatus] = useState<'copied' | 'copyFailed'>();
+  const noticeText = reviewNoticeText(reviewNotice, documentLanguage);
+  const reviewEditor = {
+    locale: language, documentLanguage, value: reviewNotice, onChange: setReviewNotice,
+    documents: { letter, cv: values.cv, email: applicationEmail },
+  };
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(deletionRequested);
@@ -294,6 +347,9 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       setValues(draft.values);
       setEvidence(draft.evidence);
       setLetter(draft.letter);
+      setOutputLanguage(draft.outputLanguage);
+      setReviewNotice(draft.reviewNotice ?? defaultApplicationReview);
+      setApplicationEmail(draft.applicationEmail ?? '');
       setDraftReady(true);
     }, () => {
       if (active) setDraftError('loadFailed');
@@ -304,47 +360,41 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
   useEffect(() => {
     if (!draftReady) return;
     let active = true;
-    void updateLocalRecord(draftKey, () => ({ values, letter, evidence })).catch(() => {
+    void updateLocalRecord(draftKey, () => ({ values, letter, evidence, outputLanguage, reviewNotice, applicationEmail })).catch(() => {
       if (active) setDraftError('saveFailed');
     });
     return () => { active = false; };
-  }, [draftKey, draftReady, evidence, letter, values]);
-  async function downloadLetter(format: 'txt' | 'pdf' | 'docx') {
+  }, [applicationEmail, draftKey, draftReady, evidence, letter, outputLanguage, reviewNotice, values]);
+  async function downloadApplicationDocument(kind: ReviewDocumentKind, text: string, format: ApplicationDocumentFormat) {
     setExportError('');
     setExporting(true);
     try {
-      let blob: Blob;
-      if (format === 'pdf') {
-        const text = finalLetter.normalize('NFC').replaceAll('\t', '    ');
-        if (/[^\r\n\x20-\x7e\u00a0-\u00ff\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u2013-\u2014\u2018-\u201a\u201c-\u201e\u2022\u2026\u2039\u203a\u20ac]/u.test(text)) {
-          setExportError(copy.unsupportedPdf);
-          return;
-        }
-        const { createTextPdf } = await import('@/lib/export-documents');
-        blob = createTextPdf(text).output('blob');
-      } else if (format === 'docx') {
-        const { Document, Packer, Paragraph } = await import('docx');
-        const paragraphs = finalLetter.split(/\r?\n/).map(text => new Paragraph(text));
-        blob = await Packer.toBlob(new Document({ sections: [{ children: paragraphs }] }));
-      } else {
-        blob = new Blob([finalLetter], { type: 'text/plain;charset=utf-8' });
-      }
+      const blob = await createApplicationDocument(reviewForDocument(text, kind, reviewNotice, documentLanguage), format);
+      if (reviewNotice.active && reviewNotice.enabled.includes(kind) && noticeText) recordProductEvent('review_export');
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'motivationsschreiben.' + format;
+      link.download = { letter: 'motivationsschreiben', cv: 'lebenslauf', email: 'bewerbungs-email' }[kind] + '.' + format;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      setExportError(copy.downloadFailed);
+    } catch (error) {
+      setExportError(error instanceof UnsupportedApplicationPdf ? copy.unsupportedPdf : copy.downloadFailed);
     } finally {
       setExporting(false);
+    }
+  }
+  async function copyApplicationEmail() {
+    try {
+      await navigator.clipboard.writeText(reviewForDocument(applicationEmail, 'email', reviewNotice, documentLanguage));
+      setEmailCopyStatus('copied');
+    } catch {
+      setEmailCopyStatus('copyFailed');
     }
   }
   async function generate(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      const validated = letterDraftInput.safeParse({ ...values, language, evidence: evidence.filter(item => item.text.trim()) });
+      const validated = letterDraftInput.safeParse({ ...values, language: documentLanguage, evidence: evidence.filter(item => item.text.trim()) });
       if (!validated.success) throw new Error(copy.incomplete);
       if (!internal && !allowExternalProcessing) {
         setLetter(guidedLetter(validated.data));
@@ -413,8 +463,36 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       </div>
     </form>}
     {!internal && !android && <WorkspaceNavigation />}
-    <Applications userId={user.id} internal={internal} />
-    <LocalDocuments userId={user.id} onUseText={text => {
+    <label className="block text-sm">{outputLanguageLabels[language][0]}
+      <select className="ml-2 max-w-full rounded border p-1" value={outputLanguage ?? ''} onChange={event => {
+        const selected = event.target.value;
+        setOutputLanguage(isProductLocale(selected) ? selected : undefined);
+      }}>
+        <option value="">{outputLanguageLabels[language][1]}</option>
+        {productLocales.map(locale => <option key={locale} value={locale} lang={locale}>{outputLanguageNames[locale]}</option>)}
+      </select>
+    </label>
+    {internal && draftReady && <ApplicationReviewSettings {...reviewEditor} />}
+    {!internal && draftReady && <CareerWorkspace key={'career:' + user.id} userId={user.id} language={language}
+      documentLanguage={documentLanguage} reviewNotice={reviewNotice} onReviewChange={setReviewNotice}
+      profileSettings={<div id="workspace-review"><ApplicationReviewSettings {...reviewEditor} /></div>}
+      values={{ ...values, evidence: evidence.filter(item => item.text.trim()) }} paidPass={quote?.paidPass === true} balance={quote?.paidBalance ?? 0}
+      starterBalance={quote?.starterBalance ?? 0} starterReady={quote?.starterFlexible === true && quote.available}
+      paidExpansion={quote?.paidExpansion === true} showPlans={!android}
+      onJob={job => {
+        setValues(current => ({ ...current, job }));
+        document.getElementById('application-job')?.focus();
+      }} onSpend={() => setQuoteVersion(version => version + 1)} />}
+    <div id="workspace-cv">
+    {!internal && draftReady && <CvStudio key={'cv:' + user.id} language={language} documentLanguage={documentLanguage}
+      cvText={values.cv} vacancy={values.job} notice={reviewNotice} onUse={cv => setValues(current => ({ ...current, cv }))} />}
+    </div>
+    <div id="workspace-applications"><Applications userId={user.id} internal={internal} /></div>
+    <div id="workspace-documents"><LocalDocuments userId={user.id} onUseEvidence={item => {
+      if (evidence.length >= 12 || evidence.some(current => current.text === item.text)) return false;
+      setEvidence([...evidence, item]);
+      return true;
+    }} onUseText={text => {
       const next = [values.cv.trim(), text.trim()].filter(Boolean).join('\n\n');
       if (next.length > 12000) {
         setMessage(copy.textTooLong);
@@ -422,14 +500,8 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       }
       setValues(current => ({ ...current, cv: next }));
       setMessage(copy.textCopied);
-    }} />
-    {!internal && draftReady && <CareerWorkspace key={user.id} userId={user.id} language={language}
-      values={{ ...values, evidence: evidence.filter(item => item.text.trim()) }} paidPass={quote?.paidPass === true} balance={quote?.paidBalance ?? 0}
-      onJob={job => {
-        setValues(current => ({ ...current, job }));
-        document.getElementById('application-job')?.focus();
-      }} onSpend={() => setQuoteVersion(version => version + 1)} />}
-    <form onSubmit={generate} className="space-y-4">
+    }} /></div>
+    <form id="workspace-letter" onSubmit={generate} className="space-y-4">
       <p className="text-sm">{copy.saveNotice}</p>
       {draftError && <p role="alert">{copy[draftError]}</p>}
       {fields.map(id => <div key={id} className="space-y-3">
@@ -437,6 +509,7 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
         <label className="block space-y-1"><span className="font-medium">{copy[id]}</span>
           {id === 'motivation' && <span className="block text-sm text-slate-600">{review.connection}</span>}
           {id === 'example' && <span className="block text-sm text-slate-600">{review.situation}</span>}<textarea id={id === 'job' ? 'application-job' : undefined} required maxLength={id === 'cv' || id === 'job' ? 12000 : id === 'example' ? 2000 : 1500} rows={id === 'cv' || id === 'job' ? 6 : 3} value={values[id]} onChange={event => setValues({ ...values, [id]: event.target.value })} className="w-full rounded-lg border border-slate-300 p-3 text-slate-900" /></label>
+        {id === 'cv' && <ApplicationReviewEditor {...reviewEditor} kind="cv" />}
         {id === 'example' && details.map(detail => <label key={detail} className="block space-y-1">
           <span className="font-medium">{review[detail]}</span>
           <textarea rows={2} maxLength={700} value={values[detail]}
@@ -465,31 +538,39 @@ function BetaWorkspace({ user, onSignOut, internal = false, android = false, del
       }}>{copy.deleteDraft}</button>
     </form>
     {message && <p role="status">{message}</p>}
-    <section className="space-y-3 rounded-xl border p-5">
-      <h2 className="text-xl font-semibold">{copy.privacy}</h2>
-      <p className="text-sm text-slate-600">{copy.privacyIntro}</p>
-      <div className="space-y-1">
-        <label htmlFor="application-privacy-language" className="block">{copy.privacyLanguage}</label>
-        <select id="application-privacy-language" className="w-full rounded-lg border p-2" value={noticeLanguage} onChange={event => setNoticeLanguage(event.target.value as PrivacyNoticeLanguage)}>
-          <option value="de">Deutsch</option><option value="en">English</option><option value="fr">Français</option><option value="it">Italiano</option>
-        </select>
-      </div>
-      <textarea aria-label={copy.privacyCopy} lang={noticeLanguage} className="w-full rounded-lg border p-3 text-sm text-slate-900" rows={5} readOnly value={applicationPrivacyNotices[noticeLanguage]} />
-      <label className="flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1" checked={includePrivacyNotice} onChange={event => setIncludePrivacyNotice(event.target.checked)} /><span>{copy.privacyAttach}</span></label>
-      <p className="text-xs text-slate-600">{copy.privacyLimits}</p>
-    </section>
-    {letter && <section className="space-y-3 rounded-xl border p-5"><h2 className="text-xl font-semibold">{copy.draft}</h2><p className="text-sm text-slate-600">{copy.editIntro}</p><textarea aria-label={copy.edit} rows={18} className="w-full rounded-lg border border-slate-300 p-3 text-slate-900" value={letter} onChange={event => setLetter(event.target.value)} />{includePrivacyNotice && <div className="space-y-1"><p className="text-sm font-medium">{copy.previewNotice}</p><p lang={noticeLanguage} className="whitespace-pre-wrap text-sm">{applicationPrivacyNotices[noticeLanguage]}</p></div>}
+    {letter && <section className="space-y-3 rounded-xl border p-5"><h2 className="text-xl font-semibold">{copy.draft}</h2><p className="text-sm text-slate-600">{copy.editIntro}</p><textarea aria-label={copy.edit} rows={18} className="w-full rounded-lg border border-slate-300 p-3 text-slate-900" value={letter} onChange={event => setLetter(event.target.value)} />
+      <ApplicationReviewEditor {...reviewEditor} kind="letter" />
+      {reviewNotice.active && reviewNotice.enabled.includes('letter') && noticeText && <div className="space-y-1"><p className="text-sm font-medium">{copy.previewNotice}</p><p lang={reviewNotice.language ?? documentLanguage} className="whitespace-pre-wrap text-sm">{noticeText}</p></div>}
       {styleHints.length > 0 && <aside className="rounded-lg border border-amber-300 p-3 text-sm">
         <h3 className="font-medium">{review.heading}</h3>
         <ul className="list-disc space-y-1 pl-5">{styleHints.map((hint, index) => <li key={index}>{hint}</li>)}</ul>
       </aside>}
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={exporting} onClick={() => void downloadLetter('txt')} className="rounded-lg border px-4 py-2">{copy.downloadText}</button>
-        <button type="button" disabled={exporting} onClick={() => void downloadLetter('pdf')} className="rounded-lg border px-4 py-2">{copy.downloadPdf}</button>
-        <button type="button" disabled={exporting} onClick={() => void downloadLetter('docx')} className="rounded-lg border px-4 py-2">{copy.downloadWord}</button>
+        <button type="button" disabled={exporting} onClick={() => void downloadApplicationDocument('letter', letter, 'txt')} className="rounded-lg border px-4 py-2">{copy.downloadText}</button>
+        <button type="button" disabled={exporting} onClick={() => void downloadApplicationDocument('letter', letter, 'pdf')} className="rounded-lg border px-4 py-2">{copy.downloadPdf}</button>
+        <button type="button" disabled={exporting} onClick={() => void downloadApplicationDocument('letter', letter, 'docx')} className="rounded-lg border px-4 py-2">{copy.downloadWord}</button>
       </div>
-      {exportError && <p role="alert">{exportError}</p>}
 </section>}
+    <section className="space-y-4 rounded-xl border p-5" aria-label={reviewCopy.exports}>
+      <h2 className="text-xl font-semibold">{reviewCopy.exports}</h2>
+      <div className="space-y-2">
+        <h3 className="font-medium">{reviewCopy.kinds[1]}</h3>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={exporting || !values.cv.trim()} onClick={() => void downloadApplicationDocument('cv', values.cv, 'pdf')} className="rounded-lg border px-4 py-2">{reviewCopy.kinds[1]} · {copy.downloadPdf}</button>
+          <button type="button" disabled={exporting || !values.cv.trim()} onClick={() => void downloadApplicationDocument('cv', values.cv, 'docx')} className="rounded-lg border px-4 py-2">{reviewCopy.kinds[1]} · {copy.downloadWord}</button>
+        </div>
+      </div>
+      <label className="block">{reviewCopy.email}<textarea className="block w-full rounded border p-2" rows={5} maxLength={12000}
+        value={applicationEmail} onChange={event => { setApplicationEmail(event.target.value); setEmailCopyStatus(undefined); }} /></label>
+      <ApplicationReviewEditor {...reviewEditor} kind="email" />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={!applicationEmail.trim()} onClick={() => void copyApplicationEmail()} className="rounded-lg border px-4 py-2">{reviewCopy.copyEmail}</button>
+        <button type="button" disabled={exporting || !applicationEmail.trim()} onClick={() => void downloadApplicationDocument('email', applicationEmail, 'pdf')} className="rounded-lg border px-4 py-2">{reviewCopy.kinds[2]} · {copy.downloadPdf}</button>
+        <button type="button" disabled={exporting || !applicationEmail.trim()} onClick={() => void downloadApplicationDocument('email', applicationEmail, 'docx')} className="rounded-lg border px-4 py-2">{reviewCopy.kinds[2]} · {copy.downloadWord}</button>
+      </div>
+      {emailCopyStatus && <p role="status">{reviewCopy[emailCopyStatus]}</p>}
+    </section>
+    {exportError && <p role="alert">{exportError}</p>}
     <WorkspaceBackup userId={user.id} />
     <footer className="flex flex-wrap gap-4 border-t pt-5 text-sm">{!android && <a className="underline" href="/about">{copy.about}</a>}<a className="underline" href={legalRoot + '/datenschutz'}>{deleteCopy.privacy}</a><a className="underline" href={legalRoot + '/agb'}>{legalLabels.agb}</a><a className="underline" href={legalRoot + '/impressum'}>{legalLabels.impressum}</a></footer>
   </main>;

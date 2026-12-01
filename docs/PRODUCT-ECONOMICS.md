@@ -1,6 +1,6 @@
 # Produktwirtschaftlichkeit · Variante C
 
-Die Abfragen verwenden ausschliesslich freigegebene CHF-Verkäufe und tatsächlich gebuchte Kosten. Testzahlungen und das unveränderte CHF-10-Konto bleiben getrennt. Das Portfolioziel beträgt 80 % operative Produktmarge. Meldungen einzelner Tarife unterstützen die Analyse.
+Die Abfragen verwenden freigegebene CHF-Verkäufe und tatsächlich gebuchte Kosten. Testzahlungen und das unveränderte CHF-10-Konto bleiben getrennt. 80 % sind Richtwert und Warnschwelle. Eine Abweichung ändert weder die Preise noch die Credit-Kontingente. Angebote setzen weiterhin konfigurierte Gebührenobergrenzen, Deckung der direkten Payrexx- und Credit-Kosten sowie die genehmigten KI-Budgetgrenzen voraus.
 
 ## Buchung und Frühwarnungen
 
@@ -17,6 +17,10 @@ Eine ausdrücklich bestätigte Belegauswahl kostet drei Credits. Das System rese
 Der kommerzielle Verbrauch wird vom kumulativen CHF-10-Testbudget getrennt geführt. Produktive KI-Aufrufe setzen eine gültige, genehmigte monatliche Betriebsgrenze in `MOTIVATIONS_PRODUCT_AI_MONTHLY_LIMIT_MICROS` voraus. Bezahlte Credits und der Preis je Aktion bleiben verbindliche Grenzen. Produktion benötigt die separate Produkt- und KI-Freigabe. FREE führt weiterhin lokale Funktionen aus. Bild, Audio und eine kostenlose Anbieter-Kennenlernfunktion setzen ihre jeweilige separate Abnahme voraus.
 
 Abos, Zusatzpakete und Rückbuchungen benötigen vor dem Start einen bestätigten Providerpfad. Die App prüft die bestätigten Zahlungsnachweise für Credits. Das Anlegen solcher Nachweise bleibt dem Anbieterabgleich vorbehalten.
+
+## Abo-Verlängerung im Betrieb
+
+Prüfe geplante Aufrufe der geschützten Route `/api/payrexx/subscription/renewal` in den Vercel-Logs. Der Status `requires-reconciliation` bedeutet, dass der bestehende Auftrag bis zur Bestätigung gespeichert bleibt. Vergleiche die ursprüngliche Referenz lesend mit dem Payrexx-Transaktionsbestand. Eine unklare Abbuchung braucht einen belegten Anbieterstatus, bevor der Auftrag geändert wird. Der Abgleich verwendet denselben nach Betrag, Währung und Autorisierung geprüften Zahlungsweg wie die Webhook-Verarbeitung. [Payrexx-Tokenisierung](https://docs.payrexx.com/developer/guides/gateway/payment-types/tokenization) · [Vercel-Cron](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs#cron-jobs-and-redirects)
 
 ## Optionale Kennenlernfunktion
 

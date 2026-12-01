@@ -168,9 +168,14 @@ it('limits protected production checkout to the verified acceptance account and 
   vi.stubEnv('PAYREXX_BILLING_VALIDATED', 'true');
   expect((await POST(liveRequest('credits_large', approvedCreditPackTermsVersion))).status).toBe(400);
   expect((await POST(liveRequest('credits_small', approvedWeeklyTermsVersion))).status).toBe(400);
+  // Under 80% estimated margin remains eligible if fees and credits are covered.
+  vi.stubEnv('PAYREXX_SUBSCRIPTION_MAX_FEE_CENTS', '101');
   external.mockResolvedValueOnce(Response.json({ data: [{ link: 'https://shared-live.payrexx.com/pay/synthetic-pack', id: 125 }] }));
   expect((await POST(liveRequest('credits_small', approvedCreditPackTermsVersion))).status).toBe(200);
   const pack = JSON.parse(external.mock.calls[1][1].body);
   expect(pack).toMatchObject({ amount: 990, currency: 'CHF', psp: [44], sku: 'motivationsboost-credits-small' });
   expect(pack).not.toHaveProperty('subscriptionState');
+  vi.stubEnv('PAYREXX_SUBSCRIPTION_MAX_FEE_CENTS', '1000');
+  expect((await POST(liveRequest('credits_small', approvedCreditPackTermsVersion))).status).toBe(503);
+  expect(external).toHaveBeenCalledTimes(2);
 });
