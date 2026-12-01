@@ -159,7 +159,7 @@ export async function fetchCareerJobFeeds() {
     sources: [...boards.map((board, index) => ({
       employer: isGreenhouse(board) ? sources[board] : swissSources[board],
       available: feeds[index].status === 'fulfilled',
-    })), ...approved.map((source, index) => ({ employer: source.employer, available: thaFeeds[index].status === 'fulfilled' }))],
+    })), ...approved.map((source, index) => ({ board: source.board, employer: source.employer, available: thaFeeds[index].status === 'fulfilled' }))],
   };
 }
 

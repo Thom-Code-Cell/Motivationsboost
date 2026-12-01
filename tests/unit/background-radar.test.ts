@@ -71,6 +71,16 @@ describe.skipIf(!connection)('background radar with isolated PostgreSQL', () => 
       await runBackgroundRadar();
       expect((await readRadar('radar-3'))?.latest).toEqual([expect.objectContaining({ board, url: job.url })]);
 
+      const makeDue = () => mocks.pool!.query("UPDATE career_radar_subscriptions SET next_check = now() WHERE user_id = 'radar-3'");
+      await makeDue();
+      mocks.feeds.mockResolvedValue({ sources: [{ available: true }, { board, available: false }], jobs: [] });
+      expect(await runBackgroundRadar()).toEqual({ checked: 1, alerts: 0 });
+      expect((await readRadar('radar-3'))?.latest).toEqual([]);
+      await makeDue();
+      mocks.feeds.mockResolvedValue({ sources: [{ board, available: true }], jobs: [job] });
+      expect(await runBackgroundRadar()).toEqual({ checked: 1, alerts: 0 });
+      expect((await readRadar('radar-3'))?.latest).toEqual([expect.objectContaining({ board, url: job.url })]);
+
       vi.stubEnv('MOTIVATIONS_THA_JOB_FEEDS', '');
       expect((await readRadar('radar-3'))?.latest).toEqual([]);
       vi.stubEnv('MOTIVATIONS_THA_JOB_FEEDS', registry);

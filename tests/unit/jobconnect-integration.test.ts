@@ -78,7 +78,7 @@ it('reports source failures and keeps existing boards available', async () => {
   reply(503);
   const response = await GET(new NextRequest(path));
   expect(response.status).toBe(200);
-  expect((await response.json()).sources).toContainEqual({ employer: 'Fixture AG', available: false });
+  expect((await response.json()).sources).toContainEqual({ board: 'tha:fixture', employer: 'Fixture AG', available: false });
   reply(503);
   expect((await detail()).status).toBe(502);
 });

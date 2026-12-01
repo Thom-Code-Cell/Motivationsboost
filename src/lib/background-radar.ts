@@ -11,4 +11,4 @@ export const backgroundRadarInput = z.object({
   consent: z.literal(true),
 }).strict();
 export type RadarSettings = z.infer<typeof backgroundRadarInput>;
-export type RadarHit = { title: string; employer: string; location: string; url: string; board?: string; validThrough?: string };
+export type RadarHit = { title: string; employer: string; location: string; url: string; board?: string; validThrough?: string; sourceAvailable?: boolean };

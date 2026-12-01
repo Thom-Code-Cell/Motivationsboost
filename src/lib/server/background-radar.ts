@@ -32,7 +32,7 @@ export async function readRadar(userId: string) {
   const approved = new Set<string>(thaSources().map(source => source.board));
   const now = Date.now();
   const latest = row.latest.filter(hit => !hit.board?.startsWith('tha:') ||
-    (approved.has(hit.board) && !!hit.validThrough && Date.parse(hit.validThrough) > now));
+    (approved.has(hit.board) && hit.sourceAvailable !== false && !!hit.validThrough && Date.parse(hit.validThrough) > now));
   return { keywords: row.keywords, region: row.region, frequency: row.frequency, emailOptIn: row.email_opt_in,
     checkedAt: row.checked_at, latest };
 }
@@ -92,6 +92,8 @@ export async function runBackgroundRadar() {
     )
     UPDATE career_radar_subscriptions r SET next_check = now() + interval '55 minutes'
     FROM due WHERE r.user_id = due.user_id RETURNING r.*`);
+  const unavailableThaBoards = new Set<string>(index.sources.flatMap(source =>
+    'board' in source && !source.available ? [source.board] : []));
   const currentThaJobs = new Map(index.jobs.filter(job => job.board?.startsWith('tha:')).map(job => [job.url, job]));
   let checked = 0;
   let alerts = 0;
@@ -109,9 +111,11 @@ export async function runBackgroundRadar() {
       if (hits.some(hit => hit.url === item.url)) return [];
       if (!item.board?.startsWith('tha:')) return [item];
       const current = currentThaJobs.get(item.url);
-      return current?.board === item.board
-        ? [{ ...item, title: current.title, location: current.location, employer: current.employer, validThrough: current.validThrough }]
-        : [];
+      if (current?.board === item.board) {
+        return [{ ...item, title: current.title, location: current.location, employer: current.employer,
+          validThrough: current.validThrough, sourceAvailable: true }];
+      }
+      return unavailableThaBoards.has(item.board) ? [{ ...item, sourceAvailable: false }] : [];
     });
     const latest = [...hits, ...previousHits].slice(0, 12);
     const { rowCount } = await pool.query(`
