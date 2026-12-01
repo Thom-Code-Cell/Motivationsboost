@@ -1,4 +1,5 @@
 import 'server-only';
+import { thaSources, findThaSource, validThaId, fetchThaFeed, type ThaBoard } from '@/lib/server/tha-job-feed';
 import { load } from 'cheerio';
 import { z } from 'zod/v3';
 import type { CareerJob } from '@/lib/career-assistant';
@@ -99,18 +100,25 @@ async function boardResponse(board: Board, id?: string) {
   return response.json() as Promise<unknown>;
 }
 
-export function isCareerBoard(board: string): board is Board {
-  return Object.hasOwn(sources, board) || Object.hasOwn(swissSources, board);
+export function isCareerBoard(board: string): board is Board | ThaBoard {
+  return Object.hasOwn(sources, board) || Object.hasOwn(swissSources, board) || !!findThaSource(board);
 }
 
-export function validCareerJobId(board: Board, id: string) {
-  return isGreenhouse(board) ? /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) : z.string().uuid().safeParse(id).success;
+export function validCareerJobId(board: Board | ThaBoard, id: string) {
+  if (board.startsWith('tha:')) return !!findThaSource(board) && validThaId(id);
+  return isGreenhouse(board as Board) ? /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)) : z.string().uuid().safeParse(id).success;
 }
 
-export async function fetchCareerJob(board: Board, id: string) {
+export async function fetchCareerJob(board: Board | ThaBoard, id: string) {
   if (!validCareerJobId(board, id)) return null;
-  const raw = await boardResponse(board, id);
-  const job = isGreenhouse(board) ? normalizeJob(raw, board, 6500) : normalizeSwissJob(raw, board, true);
+  if (board.startsWith('tha:')) {
+    const source = findThaSource(board);
+    if (!source) return null;
+    return (await fetchThaFeed(source)).jobs.find(job => job.id === id) ?? null;
+  }
+  const existing = board as Board;
+  const raw = await boardResponse(existing, id);
+  const job = isGreenhouse(existing) ? normalizeJob(raw, existing, 6500) : normalizeSwissJob(raw, existing, true);
   return String(job?.id) === id ? job : null;
 }
 
@@ -126,12 +134,13 @@ async function readBoard(board: Board) {
 }
 
 export async function fetchCareerJobFeeds() {
-  const feeds = await Promise.allSettled(boards.map(readBoard));
+  const approved = thaSources();
+  const [feeds, thaFeeds] = await Promise.all([Promise.allSettled(boards.map(readBoard)), Promise.allSettled(approved.map(fetchThaFeed))]);
   let bytes = 0;
   let omitted = 0;
   const jobs: CareerJob[] = [];
   // Reserve room for each employer before reading the larger international feeds.
-  for (const feed of [...feeds.slice(Object.keys(sources).length), ...feeds.slice(0, Object.keys(sources).length)]) {
+  for (const feed of [...thaFeeds, ...feeds.slice(Object.keys(sources).length), ...feeds.slice(0, Object.keys(sources).length)]) {
     if (feed.status !== 'fulfilled') continue;
     omitted += feed.value.omitted;
     for (const job of feed.value.jobs) {
@@ -147,10 +156,10 @@ export async function fetchCareerJobFeeds() {
   return {
     jobs,
     omitted,
-    sources: boards.map((board, index) => ({
+    sources: [...boards.map((board, index) => ({
       employer: isGreenhouse(board) ? sources[board] : swissSources[board],
       available: feeds[index].status === 'fulfilled',
-    })),
+    })), ...approved.map((source, index) => ({ employer: source.employer, available: thaFeeds[index].status === 'fulfilled' }))],
   };
 }
 
