@@ -5,7 +5,11 @@ import { guideUi } from '@/lib/guide-checks';
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { ShieldCheck } from 'lucide-react';
+import {
+  AudioLines, BriefcaseBusiness, ClipboardList, Compass, FileCheck, FilePenLine,
+  ContactRound, FileSearch, Linkedin, ListChecks, MessagesSquare, Radar, ScanText, ShieldCheck,
+  type LucideIcon,
+} from 'lucide-react';
 import { billingWorkspacePath } from '@/lib/workspace-routes';
 import { useProductLanguage } from '@/components/product-language';
 import { legalCopy } from '@/lib/legal-translations';
@@ -21,6 +25,25 @@ import { freeStartCopy } from '@/lib/free-start-copy';
 import { LandingNavigation } from './landing-navigation';
 
 const languageNames = { de: 'Deutsch', en: 'English', fr: 'Français', it: 'Italiano' };
+const featureIcons = {
+  organise: ClipboardList,
+  extract: ScanText,
+  evidence: FileCheck,
+  draft: FilePenLine,
+  chat: MessagesSquare,
+  search: BriefcaseBusiness,
+  profile: ContactRound,
+  cv: ListChecks,
+  linkedin: Linkedin,
+  interview: AudioLines,
+  orientation: Compass,
+  analysis: FileSearch,
+  radar: Radar,
+  review: ShieldCheck,
+} satisfies Record<string, LucideIcon>;
+
+type FeatureCard = readonly [key: keyof typeof featureIcons, title: string, description: string];
+
 const screenshots = [
   ['career-chat', 1029, 869],
   ['job-search', 1029, 474],
@@ -51,16 +74,19 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
   const legal = legalCopy[locale];
   const weekly = weeklyCheckoutCopy[locale];
   const plans = planCopy[locale];
-  const features = [
-    ['▥', copy.organise, copy.organiseText],
-    ['▤', copy.extract, copy.extractText],
-    ['▤', copy.evidenceReview, copy.evidenceReviewText],
-    ['✎', copy.draft, copy.draftText],
-  ];
   const careerCopy = career ? careerLandingCopy[locale] : undefined;
   const showcase = career ? careerShowcaseCopy[locale] : undefined;
   const review = applicationReviewCopy[locale];
   const free = freeStartCopy[locale];
+  const features: readonly FeatureCard[] = [
+    ['organise', copy.organise, copy.organiseText],
+    ['extract', copy.extract, copy.extractText],
+    ['evidence', copy.evidenceReview, copy.evidenceReviewText],
+    ['draft', copy.draft, copy.draftText],
+    ...(careerCopy?.examples ?? []),
+    ...(showcase?.modules ?? []),
+    ['review', review.feature, review.benefit],
+  ];
   return <div id="start" lang={locale} className="motivationsboost-landing">
     <a className="skip" href="#inhalt">{copy.skip}</a>
     <LandingNavigation showGuides={false} showCareerJourney={career} fixedLocale={fixedLocale} signupHref={signupHref} />
@@ -93,12 +119,15 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
       </section>
       <section className="section wrap" id="funktionen">
         <div className="section-heading"><h2>{copy.features}</h2></div>
-        <div className="features">{features.map(([icon, title, body]) => <article key={title}>
-          <span aria-hidden="true">{icon}</span><h3>{title}</h3><p>{body}</p>
-        </article>)}
-          {careerCopy?.examples.map(([title, body]) => <article key={title}><h3>{title}</h3><p>{body}</p></article>)}
-          {showcase?.modules.map(([title, body]) => <article key={title}><h3>{title}</h3><p>{body}</p></article>)}
-          <article><ShieldCheck aria-hidden="true" className="mb-2 h-5 w-5 text-emerald-800" /><h3>{review.feature}</h3><p>{review.benefit}</p></article>
+        <div className="features">
+          {features.map(([key, title, description]) => {
+            const Icon = featureIcons[key];
+            return <article key={key}>
+              <span aria-hidden="true"><Icon size={20} /></span>
+              <h3>{title}</h3>
+              <p>{description}</p>
+            </article>;
+          })}
         </div>
       </section>
       {showcase && <>
