@@ -20,7 +20,7 @@ export function generateMetadata(): Metadata {
 export default function ProductHome() {
   if (publicProductApproved()) return <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(publicProductSchema('de')) }} />
-    <ReleasedProductHome offers={publicPayrexxPlans()} career={careerLandingApproved()} />
+    <ReleasedProductHome fixedLocale="de" offers={publicPayrexxPlans()} career={careerLandingApproved()} />
   </>;
   const humanReview = applicationReviewCopy.de;
   return <div id="start" className="motivationsboost-landing">

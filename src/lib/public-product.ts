@@ -2,6 +2,9 @@ import { careerLandingCopy } from './career-landing-copy';
 import { careerShowcaseCopy } from './career-showcase-copy';
 import { applicationReviewCopy } from './application-review-copy';
 import { freeStartCopy } from './free-start-copy';
+import { productFaq } from './product-faq';
+import { productTopicPath, type ProductTopic } from './product-facts';
+import { productLocales } from './product-locale';
 import { isCareerEconomicsApproved } from './career-economics';
 
 export const productOrigin = 'https://motivationsboost.th-analytica.com';
@@ -10,7 +13,12 @@ export const productAbout = productOrigin + '/about';
 export const productSummary = 'Motivationsboost von TH Analytica hilft dir beim Organisieren deiner Bewerbungen, beim lokalen Prüfen von Unterlagen und beim Entwerfen eines Motivationsschreibens.';
 export const productLanguagePaths = { de: '/', en: '/en', fr: '/fr', it: '/it' } as const;
 export const productLanguageAlternates = { ...Object.fromEntries(Object.entries(productLanguagePaths).map(([language, path]) => [language, productOrigin + path])), 'x-default': productOrigin + '/' };
-export const productReleasedOn = '2026-11-30';
+export const productReleasedOn = '2026-12-02';
+
+export function productTopicAlternates(id: ProductTopic) {
+  return { ...Object.fromEntries(productLocales.map(locale => [locale, productOrigin + productTopicPath(locale, id)])),
+    'x-default': productOrigin + productTopicPath('de', id) };
+}
 
 const productSearchCopy = {
   de: ['Motivationsboost | Bewerbungen organisieren und Motivationsschreiben erstellen', 'Organisiere Bewerbungen, prüfe Unterlagen und abweichende Zeitangaben lokal und erstelle einen bearbeitbaren Briefentwurf. Kostenlos mit Motivationsboost von TH Analytica.'],
@@ -37,29 +45,30 @@ export function publicProductSchema(locale: ProductLocale) {
   const localized = productOrigin + productLanguagePaths[locale];
   const career = careerLandingApproved() ? careerShowcaseCopy[locale] : undefined;
   const [, description] = publicSearchCopy(locale);
-  const faq = career && [
+  const faq = [
     [applicationReviewCopy[locale].question, applicationReviewCopy[locale].answer],
-    [freeStartCopy[locale].question, freeStartCopy[locale].flexibleAnswer],
-    ...career.faq,
+    [freeStartCopy[locale].question, career ? freeStartCopy[locale].flexibleAnswer : freeStartCopy[locale].answer],
+    ...productFaq[locale],
+    ...(career?.faq ?? []),
   ];
   return {
     '@context': 'https://schema.org',
     '@graph': [
       { '@type': 'Organization', '@id': 'https://th-analytica.com/#organization', name: 'TH Analytica', url: 'https://th-analytica.com/' },
       { '@type': 'WebSite', '@id': home + '#website', name: 'Motivationsboost', url: home, publisher: { '@id': 'https://th-analytica.com/#organization' }, inLanguage: Object.keys(productLanguagePaths) },
-      { '@type': 'SoftwareApplication', '@id': home + '#app', name: 'Motivationsboost', url: home, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Web browser', inLanguage: Object.keys(productLanguagePaths), publisher: { '@id': 'https://th-analytica.com/#organization' },
+      { '@type': ['SoftwareApplication', 'WebApplication'], '@id': home + '#app', name: 'Motivationsboost', url: home, description, applicationCategory: 'BusinessApplication', operatingSystem: 'Any', browserRequirements: 'Requires a modern web browser', inLanguage: Object.keys(productLanguagePaths), publisher: { '@id': 'https://th-analytica.com/#organization' },
         ...(career ? { featureList: [...career.screenNames, ...career.modules.map(([, name]) => name), applicationReviewCopy[locale].feature] } : {}),
         offers: { '@type': 'Offer', price: 0, priceCurrency: 'CHF', url: home } },
       { '@type': 'WebPage', '@id': localized + '#webpage', url: localized, inLanguage: locale, isPartOf: { '@id': home + '#website' }, mainEntity: { '@id': home + '#app' } },
-      ...(faq ? [{ '@type': 'FAQPage', '@id': localized + '#application-review-faq', inLanguage: locale,
-        mainEntity: faq.map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })) }] : []),
+      { '@type': 'FAQPage', '@id': localized + '#application-review-faq', inLanguage: locale,
+        mainEntity: faq.map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })) },
     ],
   };
 }
 
 function publicSearchCopy(locale: ProductLocale) {
   if (!careerLandingApproved()) return productSearchCopy[locale];
-  return ['Motivationsboost | ' + careerLandingCopy[locale].title, careerLandingCopy[locale].lead] as const;
+  return [productSearchCopy[locale][0], careerLandingCopy[locale].lead] as const;
 }
 
 export function careerLandingApproved() {

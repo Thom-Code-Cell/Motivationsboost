@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ContactEmail, TH_ANALYTICA_URL } from '@/components/legal-content';
 import { productAbout, productOrigin, productSummary, publicProductApproved, publicProductSchema, productReleasedOn } from '@/lib/public-product';
+import { productFacts, productTopicPath, productTopics } from '@/lib/product-facts';
 import { freeStartCopy } from '@/lib/free-start-copy';
 
 export function generateMetadata(): Metadata {
@@ -18,7 +19,7 @@ export default function ProductAboutPage() {
   const entity = {
     '@context': 'https://schema.org',
     '@graph': [
-      ...publicProductSchema('de')['@graph'].filter(entry => entry['@type'] !== 'WebPage'),
+      ...publicProductSchema('de')['@graph'].filter(entry => entry['@type'] !== 'WebPage' && entry['@type'] !== 'FAQPage'),
       { '@type': 'AboutPage', '@id': productAbout, url: productAbout, name: 'Über Motivationsboost', isPartOf: { '@id': productOrigin + '/#website' }, mainEntity: { '@id': productOrigin + '/#app' }, inLanguage: 'de-CH', dateModified: productReleasedOn },
     ],
   };
@@ -43,8 +44,9 @@ export default function ProductAboutPage() {
     <section className="space-y-2">
       <h2 className="text-xl font-semibold">Betreiber und Quellen</h2>
       <p>Verantwortlich ist <a className="underline" href={TH_ANALYTICA_URL}>TH Analytica</a>. Fragen zum Produkt beantwortet <ContactEmail />.</p>
-      <p className="text-sm">Redaktioneller Stand 30. November 2026.</p>
+      <p className="text-sm">Redaktioneller Stand 2. Dezember 2026.</p>
       <div className="flex flex-wrap gap-4">
+        {productTopics.map(topic => <Link key={topic} className="underline" href={productTopicPath('de', topic)}>{productFacts.de.topics[topic].title}</Link>)}
         <Link className="underline" href="/impressum">Impressum</Link>
         <Link className="underline" href="/agb">Nutzungsbedingungen</Link>
         <Link className="underline" href="/app">Zur Anwendung</Link>
