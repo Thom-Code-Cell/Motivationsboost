@@ -1,3 +1,5 @@
+import { productTopicPath, productTopics } from '@/lib/product-facts';
+import { productLocales } from '@/lib/product-locale';
 import { careerLandingApproved, productAbout, productLanguageAlternates, productOrigin, productReleasedOn, productSupportEmail, publicProductApproved } from '@/lib/public-product';
 import { freeStartCredits } from '@/lib/plans';
 import { publicPayrexxPlans } from '@/lib/server/public-payrexx-plans';
@@ -12,15 +14,23 @@ export function GET() {
     canonical: productOrigin + '/',
     sources: { productFacts: productAbout, privacy: productOrigin + '/datenschutz', terms: productOrigin + '/agb', reference: 'https://th-analytica.com/referenzen#motivationsboost' },
     landingPages: productLanguageAlternates,
+    informationPages: Object.fromEntries(productLocales.map(locale => [locale,
+      Object.fromEntries(productTopics.map(topic => [topic, productOrigin + productTopicPath(locale, topic)])),
+    ])),
+    access: {
+      entry: productOrigin + '/app?start=signup', accountRequiredForWorkspace: true,
+      guidedDraftUsesExternalAI: false, paymentDetailsRequiredForFree: false,
+      publicReadOnly: ['/', '/sitemap.xml', '/robots.txt', '/llms.txt', '/ai.txt', '/ai-discovery.json', '/.well-known/ai-governance.json'],
+      publicActionApi: false,
+    },
     offer: { name: 'FREE', price: 0, currency: 'CHF', aiCredits: freeStartCredits, aiCreditsRenew: false,
       verifiedEmailRequired: true, externalAI: true, externalAIRequiresConsent: true, paidCheckoutAvailable: publicPayrexxPlans().length > 0 },
     features: ['Local application tracking and document storage', 'On-device OCR for supported photos and PDFs', 'Local document evidence review with detection of some conflicting employment dates',
-      'Employer feeds and original vacancy links', 'CV templates with PDF and Word export',
+      'CV templates with PDF and Word export',
       ...(careerLandingApproved() ? [
         'Career chat with opt-in local conversation context',
         'Evidence-based job analysis',
         'Local LinkedIn export review, interview practice and career planning',
-        'Background job radar for connected employer feeds with optional email alerts',
         'Open training catalogue and links to education providers',
         'Starter credits can fund career chat, one cover letter or one job analysis',
       ] : []),

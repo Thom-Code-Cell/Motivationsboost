@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { GuideCheck } from './guide-check';
 import { checkIds, guideAlternates, guideIds, guidePath, guides, guideWorkspaceAnchors, type GuideId } from '@/lib/career-guides';
+import { productFacts, productTopicPath } from '@/lib/product-facts';
 import { guideUi } from '@/lib/guide-checks';
 import { isProductLocale, productLocales, type ProductLocale } from '@/lib/product-locale';
 import { productLanguagePaths, productOrigin, productSupportEmail, publicProductApproved } from '@/lib/public-product';
@@ -57,6 +58,7 @@ export default async function GuidePage({ params }: Props) {
   const ui = guideUi[locale];
   const [question2,answer2] = guideSecondFaq[locale][guideIds.indexOf(id)];
   const kind = checkIds.find(check => check === id);
+  const productTopic = id === 'jobs' ? 'import' : id === 'manage' ? 'privacy' : id === 'letter' ? 'free' : undefined;
   const url = productOrigin + guidePath(locale,id);
   const schema = {
     '@context': 'https://schema.org',
@@ -79,6 +81,9 @@ export default async function GuidePage({ params }: Props) {
           <li key={language}><Link className="underline" href={guidePath(language,id)} lang={language} hrefLang={language}
             aria-current={language === locale ? 'page' : undefined}>{language.toUpperCase()}</Link></li>)}</ul>
       </nav>
+      {productTopic && <Link className="underline" href={productTopicPath(locale, productTopic)}>
+        {productFacts[locale].topics[productTopic].title}
+      </Link>}
       <article className="space-y-9">
         <header className="space-y-4"><p className="text-sm font-semibold text-[#853c27]">{ui[0]}</p>
           <h1 className="max-w-3xl font-serif text-4xl leading-tight tracking-tight sm:text-6xl">{title}</h1>

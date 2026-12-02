@@ -2,12 +2,15 @@
 
 import { guideIds, guidePath, guides } from '@/lib/career-guides';
 import { guideUi } from '@/lib/guide-checks';
+import { productFacts, productTopicPath, productTopics } from '@/lib/product-facts';
+import { productFaq } from '@/lib/product-faq';
+import { ProductComparison } from '@/components/product-facts';
 
 import Image from 'next/image';
 import Link from 'next/link';
 import {
   AudioLines, BriefcaseBusiness, ClipboardList, Compass, FileCheck, FilePenLine,
-  ContactRound, FileSearch, Linkedin, ListChecks, MessagesSquare, Radar, ScanText, ShieldCheck,
+  ContactRound, FileSearch, Globe2, Linkedin, ListChecks, MessagesSquare, ScanText, ShieldCheck, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { billingWorkspacePath } from '@/lib/workspace-routes';
@@ -38,7 +41,6 @@ const featureIcons = {
   interview: AudioLines,
   orientation: Compass,
   analysis: FileSearch,
-  radar: Radar,
   review: ShieldCheck,
 } satisfies Record<string, LucideIcon>;
 
@@ -46,7 +48,6 @@ type FeatureCard = readonly [key: keyof typeof featureIcons, title: string, desc
 
 const screenshots = [
   ['career-chat', 1029, 869],
-  ['job-search', 1029, 474],
   ['job-analysis', 1029, 996],
   ['cv-studio', 1092, 1877],
   ['applications', 1092, 1175],
@@ -78,6 +79,7 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
   const showcase = career ? careerShowcaseCopy[locale] : undefined;
   const review = applicationReviewCopy[locale];
   const free = freeStartCopy[locale];
+  const facts = productFacts[locale];
   const features: readonly FeatureCard[] = [
     ['organise', copy.organise, copy.organiseText],
     ['extract', copy.extract, copy.extractText],
@@ -108,6 +110,17 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
             <div className="media-art"><Image src="/landing/motivationsboost-01-hero-homeoffice.webp" width={1448} height={1086} alt={copy.heroAlt} sizes="(max-width: 610px) 100vw, 50vw" priority /></div>
           </figure>
         </div>
+      </section>
+      <section className="section wrap" aria-labelledby="product-facts-title">
+        <h2 id="product-facts-title">{facts.heading}</h2>
+        <ul className="mt-5 grid gap-4 md:grid-cols-3">
+          {[ShieldCheck, Wallet, Globe2].map((Icon, index) => <li key={facts.facts[index]} className="rounded-xl border border-slate-300 p-4">
+            <Icon aria-hidden="true" className="mb-2 h-6 w-6 text-emerald-800" />{facts.facts[index]}
+          </li>)}
+        </ul>
+        <ul aria-label={facts.links} className="mt-5 flex flex-wrap gap-x-5 gap-y-3">
+          {productTopics.map(topic => <li key={topic}><Link className="underline" href={productTopicPath(locale, topic)}>{facts.topics[topic].title}</Link></li>)}
+        </ul>
       </section>
       <section className="section sand" aria-labelledby="human-review-principle">
         <div className="wrap">
@@ -205,6 +218,11 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
           })}
         </div>
       </section>
+      <section className="section wrap" aria-labelledby="compare-title">
+        <h2 id="compare-title" className="mb-4">{facts.topics.compare.title}</h2>
+        <ProductComparison locale={locale} />
+        <Link className="mt-4 inline-block underline" href={productTopicPath(locale, 'compare')}>{facts.topics.compare.sections[0][0]}</Link>
+      </section>
       <section className="section wrap" aria-labelledby="application-review-faq">
         <h2 id="application-review-faq">FAQ</h2>
         <details className="mt-3 rounded-lg border p-4">
@@ -215,7 +233,7 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
           <summary className="cursor-pointer font-semibold">{free.question}</summary>
           <p className="mt-2 max-w-2xl">{career ? free.flexibleAnswer : free.answer}</p>
         </details>
-        {showcase?.faq.map(([question, answer]) => <details className="mt-3 rounded-lg border p-4" key={question}>
+        {[...productFaq[locale], ...(showcase?.faq ?? [])].map(([question, answer]) => <details className="mt-3 rounded-lg border p-4" key={question}>
           <summary className="cursor-pointer font-semibold">{question}</summary>
           <p className="mt-2 max-w-2xl">{answer}</p>
         </details>)}
@@ -236,6 +254,7 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
         <a href="https://th-analytica.com">TH Analytica</a>
       </div>
       <div><h2>{copy.legal}</h2><ul>
+        <li><Link href="/about" lang="de">TH Analytica · Motivationsboost</Link></li>
         <li><Link href="/impressum">{legal.impressum}</Link></li>
         <li><Link href="/datenschutz">{legal.datenschutz}</Link></li>
         <li><Link href="/agb">{legal.agb}</Link></li>

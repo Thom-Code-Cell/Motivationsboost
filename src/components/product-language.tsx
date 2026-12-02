@@ -11,7 +11,7 @@ const automatic = { de: 'Gerätesprache', en: 'Device language', fr: 'Langue de 
 type Settings = { locale: ProductLocale; override: ProductLocale | ''; setOverride: (value: ProductLocale | '') => void };
 const LocaleContext = createContext<Settings>({ locale: 'de', override: '', setOverride: () => {} });
 
-export function ProductLanguageProvider({ children, initialLocale }: { children: ReactNode; initialLocale?: ProductLocale }) {
+export function ProductLanguageProvider({ children, initialLocale, canonicalLanding = false }: { children: ReactNode; initialLocale?: ProductLocale; canonicalLanding?: boolean }) {
   const pathname = usePathname();
   const [system, setSystem] = useState<ProductLocale>('de');
   const [override, setOverride] = useState<ProductLocale | ''>(initialLocale ?? '');
@@ -26,9 +26,11 @@ export function ProductLanguageProvider({ children, initialLocale }: { children:
     return () => window.removeEventListener('languagechange', update);
   }, [initialLocale]);
   useEffect(() => {
-    const routeLocale = pathname?.slice(1);
+    const [, first, second] = pathname?.split('/') ?? [];
+    const routeLocale = first === 'informationen' || first === 'ratgeber' ? second
+      : canonicalLanding && pathname === '/' ? 'de' : first;
     document.documentElement.lang = routeLocale && isProductLocale(routeLocale) ? routeLocale : override || system;
-  }, [pathname, override, system]);
+  }, [pathname, override, system, canonicalLanding]);
   return <LocaleContext.Provider value={{ locale: override || system, override, setOverride(value) {
     setOverride(value);
     try {

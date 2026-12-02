@@ -20,7 +20,7 @@ export default function RootLayout({
   return (
     <html lang="de" className="h-full">
       <body className="font-sans antialiased h-full">
-        <ProductLanguageProvider>
+        <ProductLanguageProvider canonicalLanding={publicProductApproved()}>
           {children}
           {production && <PublicTelemetry analytics={process.env.MOTIVATIONS_WEB_ANALYTICS_ENABLED === 'true'}
             speed={process.env.MOTIVATIONS_SPEED_INSIGHTS_ENABLED === 'true'} />}

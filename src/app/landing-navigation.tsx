@@ -1,9 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { productLanguagePaths } from '@/lib/public-product';
 import { ProductLanguagePicker, useProductLanguage } from '@/components/product-language';
 import { useRef, useState } from 'react';
-import type { ProductLocale } from '@/lib/product-locale';
+import { isProductLocale, productLocales, type ProductLocale } from '@/lib/product-locale';
+
+const landingLanguages = { de: 'Deutsch', en: 'English', fr: 'Français', it: 'Italiano' };
+const languageLabels = { de: 'Sprache', en: 'Language', fr: 'Langue', it: 'Lingua' };
 
 const navigationCopy = {
   de: ['Menü', 'Hauptnavigation', 'Funktionen', 'So funktioniert’s', 'Deine Vorteile', 'Datenschutz', 'Preise', 'Anmelden', 'Kostenlos ausprobieren'],
@@ -16,6 +21,7 @@ export function LandingNavigation({ showGuides = true, showCareerJourney = false
   showGuides?: boolean; showCareerJourney?: boolean; fixedLocale?: ProductLocale; signupHref?: string;
 }) {
   const preferredLocale = useProductLanguage();
+  const router = useRouter();
   const locale = fixedLocale ?? preferredLocale;
   const copy = navigationCopy[locale];
   const [expanded, setExpanded] = useState(false);
@@ -46,7 +52,13 @@ export function LandingNavigation({ showGuides = true, showCareerJourney = false
           <a href="#preise">{copy[6]}</a>
         </nav>
         <div className="header-actions">
-          {!fixedLocale && <ProductLanguagePicker />}
+          {fixedLocale ? <select aria-label={languageLabels[locale]} value={locale}
+            className="rounded border bg-white px-2 py-1 text-sm text-slate-900"
+            onChange={event => {
+              if (isProductLocale(event.target.value)) router.push(productLanguagePaths[event.target.value]);
+            }}>
+            {productLocales.map(language => <option key={language} value={language} lang={language}>{landingLanguages[language]}</option>)}
+          </select> : <ProductLanguagePicker />}
           <Link className="plain" href="/app">{copy[7]}</Link>
           <Link className="button button-small" href={signupHref}>{copy[8]}</Link>
         </div>
