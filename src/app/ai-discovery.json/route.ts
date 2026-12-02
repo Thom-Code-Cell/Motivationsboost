@@ -12,7 +12,8 @@ export function GET() {
     product: 'Motivationsboost',
     operator: 'TH Analytica',
     canonical: productOrigin + '/',
-    sources: { productFacts: productAbout, privacy: productOrigin + '/datenschutz', terms: productOrigin + '/agb', reference: 'https://th-analytica.com/referenzen#motivationsboost' },
+    sources: { productFacts: productAbout, freePlan: productOrigin + productTopicPath('de', 'free'),
+      privacyTechnology: productOrigin + productTopicPath('de', 'privacy'), privacy: productOrigin + '/datenschutz', terms: productOrigin + '/agb', reference: 'https://th-analytica.com/referenzen#motivationsboost' },
     landingPages: productLanguageAlternates,
     informationPages: Object.fromEntries(productLocales.map(locale => [locale,
       Object.fromEntries(productTopics.map(topic => [topic, productOrigin + productTopicPath(locale, topic)])),
@@ -25,6 +26,10 @@ export function GET() {
     },
     offer: { name: 'FREE', price: 0, currency: 'CHF', aiCredits: freeStartCredits, aiCreditsRenew: false,
       verifiedEmailRequired: true, externalAI: true, externalAIRequiresConsent: true, paidCheckoutAvailable: publicPayrexxPlans().length > 0 },
+    freeWorkflows: {
+      onDevice: { externalAI: false, features: ['Application and document storage', 'OCR for supported files', 'Guided cover letter drafting'] },
+      optionalExternalAI: { provider: 'OpenAI', oneTimeStarterCredits: freeStartCredits, emailVerificationRequired: true, userActionRequired: true },
+    },
     features: ['Local application tracking and document storage', 'On-device OCR for supported photos and PDFs', 'Local document evidence review with detection of some conflicting employment dates',
       'CV templates with PDF and Word export',
       ...(careerLandingApproved() ? [
