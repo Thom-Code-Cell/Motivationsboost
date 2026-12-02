@@ -25,7 +25,7 @@ export const productFacts = {
     heading: 'So arbeitest du mit Motivationsboost',
     links: 'Produktinformationen',
     facts: ['Bewerbungen, Unterlagen und geführte Entwürfe bleiben in deiner Browser-Ablage.',
-      'FREE kostet CHF 0.00 ohne Abo. Die geführte Vorlage arbeitet ohne externe KI. Startcredits sind freiwillig.',
+      'FREE kostet CHF 0.00 ohne Abo. Die geführte Vorlage läuft lokal ohne externe KI. Nach E-Mail-Bestätigung kannst du einmalige Startcredits für freiwillige Aktionen mit externer KI einsetzen.',
       'Für Bewerbungen in der Schweiz. Die Oberfläche ist auf Deutsch, Englisch, Französisch und Italienisch verfügbar.'],
     topics: {
       free: topic('kostenlos', 'Kostenlos bewerben mit FREE', 'Organisiere deine Bewerbungen und verfasse einen eigenen Briefentwurf für CHF 0.00.',
@@ -50,7 +50,7 @@ export const productFacts = {
     heading: 'How Motivationsboost works',
     links: 'Product information',
     facts: ['Application records, supporting documents and guided drafts stay in your browser storage.',
-      'FREE costs CHF 0.00 with no subscription. Guided drafting works without external AI. Starter credits are optional.',
+      'FREE costs CHF 0.00 with no subscription. Guided drafting runs locally without external AI. After verifying your email, you can use one-time starter credits for optional actions with external AI.',
       'Designed for job applications in Switzerland. The interface is available in German, English, French and Italian.'],
     topics: {
       free: topic('free', 'Apply for jobs with FREE', 'Track applications and draft a cover letter for CHF 0.00.',
@@ -75,7 +75,7 @@ export const productFacts = {
     heading: 'Comment fonctionne Motivationsboost',
     links: 'Informations sur le produit',
     facts: ['Les candidatures, pièces jointes et brouillons guidés restent dans le stockage de votre navigateur.',
-      'FREE coûte CHF 0.00 sans abonnement. Le modèle guidé fonctionne sans IA externe. Les crédits de départ sont facultatifs.',
+      'FREE coûte CHF 0.00 sans abonnement. La rédaction guidée se fait localement sans IA externe. Après vérification de votre e-mail, vous pouvez utiliser des crédits de départ uniques pour des actions facultatives avec IA externe.',
       'Pour les candidatures en Suisse. Interface en allemand, anglais, français et italien.'],
     topics: {
       free: topic('gratuit', 'Postuler gratuitement avec FREE', 'Suivez vos candidatures et préparez une lettre de motivation pour CHF 0.00.',
@@ -100,7 +100,7 @@ export const productFacts = {
     heading: 'Come funziona Motivationsboost',
     links: 'Informazioni sul prodotto',
     facts: ['Le candidature, i documenti e le bozze guidate restano nella memoria del browser.',
-      'FREE costa CHF 0.00 senza abbonamento. Il modello guidato funziona senza IA esterna. I crediti iniziali sono facoltativi.',
+      'FREE costa CHF 0.00 senza abbonamento. La bozza guidata si prepara in locale senza IA esterna. Dopo la verifica dell’e-mail puoi usare i crediti iniziali una tantum per azioni facoltative con IA esterna.',
       'Per le candidature in Svizzera. Interfaccia in tedesco, inglese, francese e italiano.'],
     topics: {
       free: topic('gratis', 'Candidarsi gratis con FREE', 'Organizza le candidature e prepara una lettera di motivazione per CHF 0.00.',

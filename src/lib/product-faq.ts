@@ -2,10 +2,10 @@ import { productFacts } from './product-facts';
 import type { ProductLocale } from './product-locale';
 
 const questions = {
-  de: ['Kann ich ohne Abo und ohne externe KI ein Motivationsschreiben entwerfen?', 'Wie lese ich ein fotografiertes Stelleninserat aus?', 'Wer entscheidet, was abgeschickt wird?'],
-  en: ['Can I draft a cover letter without a subscription or external AI?', 'How do I read a photographed vacancy?', 'Who decides what to send?'],
-  fr: ['Puis-je rédiger une lettre sans abonnement et sans IA externe ?', 'Comment lire une annonce photographiée ?', 'Qui décide de ce qui est envoyé ?'],
-  it: ['Posso preparare una lettera senza abbonamento e senza IA esterna?', 'Come leggo un annuncio fotografato?', 'Chi decide cosa inviare?'],
+  de: ['Wann nutzt Motivationsboost FREE externe KI?', 'Wie lese ich ein fotografiertes Stelleninserat aus?', 'Wer entscheidet, was abgeschickt wird?'],
+  en: ['When does Motivationsboost FREE use external AI?', 'How do I read a photographed vacancy?', 'Who decides what to send?'],
+  fr: ['Quand Motivationsboost FREE utilise-t-il une IA externe ?', 'Comment lire une annonce photographiée ?', 'Qui décide de ce qui est envoyé ?'],
+  it: ['Quando usa l’IA esterna Motivationsboost FREE?', 'Come leggo un annuncio fotografato?', 'Chi decide cosa inviare?'],
 } satisfies Record<ProductLocale, string[]>;
 
 const review = {
