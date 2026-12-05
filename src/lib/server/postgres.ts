@@ -19,6 +19,12 @@ function databaseConnectionString() {
 export function databasePool(): Pool {
   const connectionString = databaseConnectionString();
   if (!connectionString) throw new Error('PostgreSQL ist noch nicht konfiguriert.');
-  pool ??= new Pool({ connectionString, max: 4, connectionTimeoutMillis: 5000 });
+  if (pool) return pool;
+  pool = new Pool({ connectionString, max: 4, connectionTimeoutMillis: 5000 });
+  pool.on('error', (error) => {
+    // pg removes the failed idle client before emitting this event.
+    const code = error.code && /^[A-Z0-9_]{1,32}$/.test(error.code) ? error.code : 'UNKNOWN';
+    console.warn('Motivationsboost discarded an interrupted idle PostgreSQL connection', { code });
+  });
   return pool;
 }
