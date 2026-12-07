@@ -72,6 +72,11 @@ export default async function GuidePage({ params }: Props) {
       ] },
     ],
   };
+  const entry = <section className="space-y-3 border-y border-slate-300 py-5">
+          <h2 className="text-2xl font-semibold">{ui[19]}</h2>
+          <GuideEntryLink topic={id} href={workspaceUrl(id,locale)}>{ui[5]}</GuideEntryLink>
+          <p className="text-sm text-slate-700">{ui[6]}</p>
+        </section>;
   return <main lang={locale} className="min-h-screen bg-[#faf7f1] text-slate-950">
     <div className="mx-auto max-w-4xl space-y-10 px-5 py-8 sm:px-8 sm:py-14">
       {publicProductApproved() && <script type="application/ld+json" dangerouslySetInnerHTML={{__html: JSON.stringify(schema).replace(/</g,'\\u003c')}} />}
@@ -91,6 +96,7 @@ export default async function GuidePage({ params }: Props) {
         <section className="space-y-3" aria-labelledby="guide-steps"><h2 id="guide-steps" className="text-2xl font-semibold">{ui[1]}</h2>
           <ol className="list-decimal space-y-2 pl-6">{steps.split('|').map(step => <li key={step}>{step}</li>)}</ol></section>
         <section className="space-y-3 rounded-2xl bg-[#f2e7db] p-5 sm:p-7"><h2 className="text-xl font-semibold">{ui[2]}</h2><p>{example}</p></section>
+        {id === 'letter' && entry}
         {kind && <GuideCheck kind={kind} locale={locale} />}
         {screens[id] && <figure className="overflow-hidden rounded-2xl border border-slate-300 bg-white">
           <Image src={'/landing/screens/'+screens[id]+'.webp'} alt={title+' · '+ui[2]} width={1200} height={740}
@@ -99,11 +105,7 @@ export default async function GuidePage({ params }: Props) {
         </figure>}
         <section className="space-y-3"><h2 className="text-2xl font-semibold">{ui[3]}</h2><h3 className="font-semibold">{question}</h3><p>{answer}</p>
           <h3 className="font-semibold">{question2}</h3><p>{answer2}</p></section>
-        <section className="space-y-3 border-y border-slate-300 py-5">
-          <h2 className="text-2xl font-semibold">{ui[19]}</h2>
-          <GuideEntryLink topic={id} href={workspaceUrl(id,locale)}>{ui[5]}</GuideEntryLink>
-          <p className="text-sm text-slate-700">{ui[6]}</p>
-        </section>
+        {id !== 'letter' && entry}
       </article>
       <nav aria-label={ui[4]} className="space-y-3"><h2 className="text-xl font-semibold">{ui[4]}</h2>
         <ul className="flex flex-wrap gap-x-6 gap-y-2">{related[id].map(topic =>

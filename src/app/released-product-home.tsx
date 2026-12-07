@@ -28,6 +28,13 @@ import { freeStartCopy } from '@/lib/free-start-copy';
 import { LandingNavigation } from './landing-navigation';
 
 const languageNames = { de: 'Deutsch', en: 'English', fr: 'Français', it: 'Italiano' };
+const letterGuideExample = {
+  de: 'Motivationsschreiben mit Beispiel',
+  en: 'Cover letter guide with an example',
+  fr: 'Guide de la lettre de motivation avec exemple',
+  it: 'Guida alla lettera di motivazione con esempio',
+} satisfies Record<ProductLocale, string>;
+
 const featureIcons = {
   organise: ClipboardList,
   extract: ScanText,
@@ -99,7 +106,10 @@ export function ReleasedProductHome({ offers, fixedLocale, career = false }: { o
             {showcase && <p className="eyebrow">{showcase.motto}</p>}
             <h1 id="hero-title" className="released-hero-title">{careerCopy?.title ?? copy.title}</h1>
             <p className="lead">{careerCopy?.lead ?? copy.lead}</p>
-            <div className="actions"><Link className="button" href={signupHref}>{showcase?.start ?? copy.free}</Link></div>
+            <div className="actions">
+              <Link className="button" href={signupHref}>{showcase?.start ?? copy.free}</Link>
+              <Link className="button outline" href={guidePath(locale,'letter')}>{letterGuideExample[locale]}</Link>
+            </div>
             {showcase && <>
               <ul className="hero-credit-assurance">{showcase.assurances.map(item => <li key={item}>{item}</li>)}</ul>
               <p className="hero-credit-eligibility">{showcase.eligibility}</p>
