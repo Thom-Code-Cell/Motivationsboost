@@ -1,0 +1,45 @@
+name: IndexNow
+on:
+  push:
+    branches: [codex/indexnow-public-release]
+    paths: ['.github/indexnow-production-sha']
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: indexnow-production
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Load comparison baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/indexnow"
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=codex%2Findexnow-public-release&event=push&status=success&per_page=30" \
+            --jq '.workflow_runs[] | select(.path == ".github/workflows/indexnow.yml") | .id')
+          for id in $run_id; do
+            if gh run download "$id" --name indexnow-baseline --dir "$RUNNER_TEMP/indexnow"; then
+              mv "$RUNNER_TEMP/indexnow/current.json" "$RUNNER_TEMP/indexnow/previous.json"
+              break
+            fi
+          done
+      - name: Notify IndexNow about published changes
+        run: |
+          export INDEXNOW_SHA=$(cat .github/indexnow-production-sha)
+          node scripts/indexnow.mjs submit "$RUNNER_TEMP/indexnow/current.json" "$RUNNER_TEMP/indexnow/previous.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: indexnow-baseline
+          path: ${{ runner.temp }}/indexnow/current.json
+          retention-days: 90
+          if-no-files-found: ignore

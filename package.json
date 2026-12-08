@@ -13,7 +13,7 @@
     "test:rules": "vitest run --config vitest.rules.config.ts",
     "test:e2e": "playwright test",
     "test:quality": "node --experimental-strip-types --test tests/letter-quality.test.mjs",
-    "prebuild": "node scripts/prepare-ocr-assets.mjs",
+    "prebuild": "node scripts/prepare-ocr-assets.mjs && node scripts/write-indexnow-deployment.mjs",
     "predev": "node scripts/prepare-ocr-assets.mjs",
     "predev:internal": "node scripts/prepare-ocr-assets.mjs"
   },

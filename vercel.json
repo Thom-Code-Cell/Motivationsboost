@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": { "docs/**": false, "documentation/**": false } },
+  "git": { "deploymentEnabled": { "docs/**": false, "documentation/**": false, "codex/indexnow-public-release": false } },
   "crons": [
     { "path": "/api/payrexx/subscription/renewal", "schedule": "7 * * * *" },
     { "path": "/api/ops/job-radar", "schedule": "17 * * * *" }
